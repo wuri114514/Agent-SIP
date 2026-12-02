@@ -1,0 +1,6 @@
+[Unit]
+Description=Agent-SIP 录音滚动清理（默认 5G 上限）
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/agentsip-rec-cleanup.sh

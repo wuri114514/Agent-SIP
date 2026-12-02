@@ -1,0 +1,11 @@
+[Unit]
+Description=定时检查 Agent-SIP PBX 录音占用
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

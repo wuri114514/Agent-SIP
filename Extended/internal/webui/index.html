@@ -1,0 +1,2166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIPVoice 控制台</title>
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--text:#e6e8ee;--muted:#8b93a7;--accent:#3b82f6;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  header{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#20242e;color:var(--muted);font-size:12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+  .dot.on{background:var(--ok)}
+  nav{display:flex;gap:6px;padding:10px 22px;border-bottom:1px solid var(--line);background:#12151c}
+  nav button{background:transparent;border:0;color:var(--muted);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit}
+  nav button.active{background:#1f2530;color:var(--text)}
+  main{padding:18px 22px}
+  section{display:none}
+  section.show{display:block}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .card b{display:block;font-size:22px;font-weight:600;margin-top:2px}
+  .card span{font-size:12px;color:var(--muted)}
+  .bar{height:6px;background:#0d1016;border-radius:4px;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);width:0%}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .panel h2{margin:0 0 12px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+  .field.wide{grid-column:1/-1}
+  label{font-size:12px;color:var(--muted)}
+  input,select,textarea{background:#0f1218;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font:inherit;outline:none}
+  input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:70px}
+  button.primary{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer}
+  button.ghost{background:#232833;color:var(--text);border:0;border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+  button.small{padding:4px 10px;font-size:12px;border-radius:6px;border:0;cursor:pointer;background:#232833;color:var(--text)}
+  button.danger{background:#3a1d1d;color:#fca5a5}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .inline{display:flex;gap:6px;align-items:center}
+  .inline input{flex:1;min-width:0}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px}
+  th{color:var(--muted);font-weight:500;font-size:12px}
+  .tag{font-size:11px;padding:1px 8px;border-radius:999px;background:#1f2937;color:var(--muted)}
+  .tag.ok{background:#052e16;color:#4ade80}
+  .tag.busy{background:#3b2f0b;color:#fbbf24}
+  .msg{font-size:13px;color:var(--muted);min-height:20px;margin-top:8px}
+  .call{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#12151c}
+  .call .top{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+  .call .turn{margin-top:6px;font-size:13px}
+  .you{color:#93c5fd}.bot{color:#a7f3d0}
+  progress{width:120px;height:8px}
+  #auth{position:fixed;inset:0;background:rgba(10,12,16,.97);display:none;align-items:center;justify-content:center;z-index:99}
+  #auth.show{display:flex}
+  .auth-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px;width:340px}
+  .auth-card h2{margin:0 0 4px;font-size:18px}
+  .auth-card p{color:var(--muted);font-size:13px;margin:0 0 16px}
+  .auth-card input{width:100%;margin-bottom:10px}
+  .auth-card button{width:100%}
+  .auth-err{color:var(--bad);font-size:13px;min-height:18px;margin-top:6px}
+  @media(max-width:800px){.grid{grid-template-columns:1fr}}
+
+  .panel[data-mode] { display: none; }
+  .panel[data-mode].show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SIPVoice</h1>
+  <span class="pill"><i class="dot" id="dot-ast"></i>Asterisk</span>
+  <span class="pill" id="pill-ver">--</span>
+  <span class="pill" id="pill-uptime">--</span>
+  <span class="pill" id="pill-ai">AI --</span>
+  <span style="margin-left:auto" class="pill" id="pill-host">--</span>
+  <button class="small" id="btn-logout" style="display:none">退出</button>
+</header>
+
+<div id="auth"><div class="auth-card">
+  <h2 id="auth-title">登录</h2>
+  <p id="auth-desc"></p>
+  <input id="auth-user" placeholder="用户名" autocomplete="username">
+  <input id="auth-pass" type="password" placeholder="密码" autocomplete="current-password">
+  <input id="auth-pass2" type="password" placeholder="确认密码" style="display:none">
+  <button class="primary" id="auth-submit">登录</button>
+  <div class="auth-err" id="auth-err"></div>
+</div></div>
+
+<nav>
+  <button class="active" data-tab="overview">概览</button>
+  <button data-tab="models">本地语音模型</button>
+  <button data-tab="ai">AI 服务</button>
+  <button data-tab="call">通话</button>
+  <button data-tab="voice">语音</button>
+  <button data-tab="phones">话机</button>
+  <button data-tab="fax">传真</button>
+  <button data-tab="storage">存储</button>
+  <button data-tab="system">系统</button>
+</nav>
+
+<main>
+  <!-- 概览 -->
+  <section id="tab-overview" class="show">
+    <div class="cards">
+      <div class="card"><span>CPU 使用率</span><b id="p-cpu">--</b><div class="bar"><i id="b-cpu"></i></div></div>
+      <div class="card"><span>内存</span><b id="p-mem">--</b><div class="bar"><i id="b-mem"></i></div></div>
+      <div class="card"><span>磁盘</span><b id="p-disk">--</b><div class="bar"><i id="b-disk"></i></div></div>
+      <div class="card"><span>负载 (1/5/15)</span><b id="p-load">--</b><span id="p-cores"></span></div>
+      <div class="card"><span>温度</span><b id="p-temp">--</b></div>
+      <div class="card"><span>网络 收/发</span><b id="p-net">--</b></div>
+      <div class="card"><span>当前通话</span><b id="p-active">0</b></div>
+      <div class="card"><span>已记录通话</span><b id="p-total">0</b></div>
+    </div>
+    <div class="panel">
+      <h2>进程占用</h2>
+      <table><thead><tr><th>进程</th><th>PID</th><th>内存</th><th>CPU</th></tr></thead><tbody id="proc-body"></tbody></table>
+    </div>
+    <div class="panel">
+      <h2>最近通话</h2>
+      <div id="calls"><div class="msg">暂无通话记录</div></div>
+    </div>
+  </section>
+
+  <!-- 模型 -->
+  <section id="tab-models">
+    <div class="panel">
+      <h2>本地语音模型（whisper.cpp 等）</h2>
+      <div class="row" style="margin-top:0"><button class="ghost" id="refresh-models">刷新列表</button><span class="msg" id="models-msg"></span></div>
+      <div class="msg" id="model-dir"></div>
+      <table><thead><tr><th>模型</th><th>大小</th><th>状态</th><th>操作</th></tr></thead><tbody id="model-body"></tbody></table>
+      <div class="row">
+        <input type="file" id="upload" accept=".bin">
+        <button class="ghost" id="btn-upload">上传模型</button>
+        <span class="msg" id="upload-msg"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI -->
+  <section id="tab-ai">
+    <div class="panel">
+      <h2>工作模式</h2>
+      <div class="grid">
+        <div class="field"><label>语音管线</label>
+          <select id="pipeline_mode">
+            <option value="staged">三步走（ASR → 对话 → TTS）</option>
+            <option value="realtime">端到端语音</option>
+          </select>
+        </div>
+        <div class="field"><label>模型支持视觉功能</label>
+          <select id="vision_enabled"><option value="false">关闭</option><option value="true">开启</option></select>
+        </div>
+      </div>
+      <div class="row"><button class="primary" id="mode-save">保存</button><span class="msg" id="mode-msg"></span></div>
+      <div class="msg">
+        三步走模式使用独立的 ASR / TTS 服务；端到端语音模式直接由语音模型处理音频，ASR / TTS 设置会隐藏。<br>
+        「模型支持视觉功能」打开后会显示传真联动、自动回拨等入口；关闭时相关功能一并禁用。
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>服务商预设</h2>
+      <div class="grid">
+        <div class="field"><label>对话服务商</label><select id="provider"></select></div>
+        <div class="field"><label>说明</label><div class="msg" id="provider-note" style="margin-top:2px"></div></div>
+      </div>
+      <div class="row"><button class="primary" id="save-provider">保存</button><span class="msg" id="provider-msg"></span></div>
+    </div>
+    <div class="panel" data-mode="staged-only">
+      <h2>对话模型（OpenAI 兼容）</h2>
+      <div class="grid">
+        <div class="field wide"><label>Base URL</label><input id="chat_base" placeholder="https://api.deepseek.com/v1"></div>
+        <div class="field"><label>API Key（*** 表示不修改）</label><input id="chat_key" type="password"></div>
+        <div class="msg" id="models-link" style="display:none;grid-column:1/-1"></div>
+        <div class="field"><label>模型（可直接输入，或拉取后选择）</label>
+          <div class="inline"><input id="chat_model_search" placeholder="搜索模型名" style="max-width:160px"><select id="chat_model_sel" style="min-width:220px"><option value="">（先点右侧拉取）</option></select><button class="small" id="fetch-chat">拉取列表</button></div><div class="msg" id="chat_model_sel-info" style="margin-top:4px"></div>
+        <div class="field wide"><label>或手动填写模型名（自定义）</label><input id="chat_model" placeholder="qwen3-vl-plus"></div>
+        </div>
+        <div class="field wide"><label>系统提示词（可改模板）</label><textarea id="system_prompt"></textarea></div>
+        <div class="field"><label>温度</label><input id="temperature" type="number" step="0.1"></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="save-ai">保存</button>
+        <button class="ghost" id="test-ai">测试对话</button>
+        <span class="msg" id="ai-msg"></span>
+      </div>
+    </div>
+      <div class="panel" data-mode="realtime-only">
+      <h2>端到端语音配置（当前工作模式）</h2>
+      <div class="grid">
+        <div class="field"><label>启用</label>
+          <select id="rt2_enabled"><option value="false">关闭（走 ASR→对话→TTS）</option><option value="true">开启（Qwen-Omni 等）</option></select>
+        </div>
+        <div class="field"><label>模型</label>
+          <div class="inline"><input id="rt2_model" list="dl-omni2"><button class="small" id="rt2-fetch">载入候选</button></div>
+        </div>
+        <div class="field"><label>音色</label><input id="rt2_voice" list="dl-voice2"></div>
+        <div class="field"><label>API Key（*** 不修改）</label><input id="rt2_key" type="password"></div>
+        <div class="field wide"><label>WebSocket 地址</label><input id="rt2_base" placeholder="wss://dashscope.aliyuncs.com/api-ws/v1/realtime"></div>
+        <div class="field wide"><label>人设 / 指令</label><textarea id="rt2_instructions"></textarea></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="rt2-save">保存</button>
+        <button class="ghost" id="rt2-test">测试连接（让模型说一句）</button>
+        <span class="msg" id="rt2-msg"></span>
+      </div>
+      <div class="msg">开启后，电话里说的每一句都直接送给模型，模型边生成边回传音频；识别与对话合并成一次往返，实测首包 0.5 秒左右。</div>
+    </div>
+    <div class="panel">
+      <h2>图片测试（视觉模型）</h2>
+      <div class="grid">
+        <div class="field"><label>从上传区选择</label><select id="vision-file"><option value="">（不选）</option></select></div>
+        <div class="field"><label>或上传本地图片</label><input type="file" id="vision-upload" accept="image/*"></div>
+        <div class="field wide"><label>提问</label>
+          <textarea id="vision-prompt" rows="2">用一句中文描述这张图片的主要内容。如果里面有文字，请把关键文字也说出来。</textarea>
+        </div>
+      </div>
+      <div class="row">
+        <button class="primary" id="vision-run">分析</button>
+        <button class="ghost" id="vision-refresh">刷新文件列表</button>
+        <span class="msg" id="vision-msg"></span>
+      </div>
+      <div class="field wide"><label>AI 回答</label><textarea id="vision-result" rows="5" placeholder="识别结果会显示在这里"></textarea></div>
+      <div class="msg">使用「AI 服务」里配置的对话模型（需支持视觉，例如百炼 qwen3-vl-plus）。上传区就是 SFTP 里的「上传区」目录。</div>
+    </div>
+  </section>
+
+  <!-- 通话 -->
+  <section id="tab-call">
+<div class="panel">
+      <h2>对话行为</h2>
+      <div class="grid">
+        <div class="field"><label>静音判停 (ms)</label><input id="silence_ms" type="number"></div>
+        <div class="field"><label>最小语音 (ms)</label><input id="min_speech_ms" type="number"></div>
+        <div class="field"><label>能量阈值</label><input id="energy_threshold" type="number"></div>
+        <div class="field"><label>最大句长 (s)</label><input id="max_utterance_seconds" type="number"></div>
+        <div class="field"><label>允许打断</label>
+          <select id="barge_in"><option value="true">开启</option><option value="false">关闭</option></select>
+        </div>
+        <div class="field"><label>AudioSocket 监听</label><input id="audio_listen"></div>
+      </div>
+      <div class="row"><button class="primary" id="save-voice">保存</button><span class="msg" id="voice-msg"></span></div>
+    </div>
+<div class="panel">
+      <h2>处理提示音 & 按键控制</h2>
+      <div class="grid">
+        <div class="field"><label>处理中提示音</label><select id="tone_enabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
+        <div class="field"><label>频率 Hz</label><input id="tone_freq" type="number"></div>
+        <div class="field"><label>间隔 ms</label><input id="tone_interval" type="number"></div>
+        <div class="field"><label>时长 ms</label><input id="tone_duration" type="number"></div>
+        <div class="field"><label>音量 0~1</label><input id="tone_volume" type="number" step="0.05"></div>
+        <div class="field"><label>开口提示音（AI 说话前「滴」一声）</label><select id="speech_tone_enabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
+        <div class="field"><label>开口提示音频率 Hz</label><input id="speech_tone_freq" type="number"></div>
+        <div class="field"><label>开口提示音时长 ms</label><input id="speech_tone_duration" type="number"></div>
+        <div class="field"><label>开口提示音音量 0~1</label><input id="speech_tone_volume" type="number" step="0.01"></div>
+        <div class="field"><label>提示音与语音间隔 ms</label><input id="speech_tone_gap" type="number"></div>
+        <div class="field"><label>回复长度上限（0=不限）</label><input id="max_reply_chars" type="number"></div>
+        <div class="field"><label>DTMF 控制</label><select id="dtmf_enabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
+        <div class="field"><label>打断键</label><input id="dtmf_interrupt" maxlength="1"></div>
+        <div class="field"><label>挂断键</label><input id="dtmf_hangup" maxlength="1"></div>
+      </div>
+      <div class="row"><button class="primary" id="save-tone">保存</button><span class="msg" id="tone-msg"></span></div>
+    </div>
+    <div class="panel">
+      <h2>说明</h2>
+      <div class="msg">这些参数决定 AI 什么时候认为你说完了、是否允许打断，以及等待时的提示音和按键控制。改完点上面的「保存语音配置」生效，下一通电话开始使用。</div>
+    </div>
+      <div class="panel" data-mode="vision-only">
+      <h2>异步会话（同一号码保留上下文）</h2>
+      <div class="grid">
+        <div class="field"><label>启用会话记忆</label>
+          <select id="sess_enabled"><option value="true">开启</option><option value="false">关闭</option></select>
+        </div>
+        <div class="field"><label>挂断后保留（分钟）</label><input id="sess_ttl" type="number" min="1" max="1440" value="10"></div>
+        <div class="field"><label>最多保留消息条数</label><input id="sess_max" type="number" min="2" max="100" value="20"></div>
+        <div class="field"><label>AI 主动回拨策略</label>
+          <select id="sess_callback">
+            <option value="ask">先征得同意再回拨</option>
+            <option value="notify">直接发通知，不自动拨</option>
+            <option value="never">从不回拨</option>
+          </select>
+        </div>
+        <div class="field"><label>传真分析后自动回拨</label>
+          <select id="sess_autofax"><option value="false">关闭</option><option value="true">开启</option></select>
+        </div>
+        <div class="field"><label>回拨延迟（秒）</label><input id="sess_delay" type="number" min="0" max="600" value="10"></div>
+      </div>
+      <div class="row"><button class="primary" id="sess-save">保存</button><span class="msg" id="sess-msg"></span></div>
+      <div class="msg">同一主叫号码在保留期内再次来电，AI 会记得之前的对话；也用于 AI 出图后发传真、发完传真回拨继续沟通。</div>
+    </div>
+    <div class="panel">
+      <h2>当前活跃会话</h2>
+      <table><thead><tr><th>号码</th><th>状态</th><th>消息</th><th>待办</th><th>最近</th><th>剩余</th><th>操作</th></tr></thead>
+        <tbody id="sess-body"></tbody></table>
+      <div class="row"><button class="ghost" id="sess-refresh">刷新</button><button class="ghost" id="sess-clearall">清空全部</button><span class="msg" id="sess-list-msg"></span></div>
+    </div>
+      <div class="panel" data-mode="vision-only">
+      <h2>开场问候与抢话</h2>
+      <div class="grid">
+        <div class="field wide"><label>开场白（接通后 AI 先说的话，留空则不播）</label>
+          <input id="greeting" placeholder="您好，请问有什么可以帮您？"></div>
+        <div class="field"><label>问候后继续收音（毫秒）</label>
+          <input id="pre_roll_ms" type="number" min="0" max="5000" value="1000"></div>
+        <div class="field"><label>滴声对齐（免提必备）</label>
+          <select id="beep_prompt"><option value="false">关闭</option><option value="true">开启</option></select></div>
+        <div class="field wide"><label>滴声后屏蔽期（毫秒，吃掉扬声器余响）<span id="beep_mute_val">300</span> ms</label>
+          <input id="beep_mute" type="range" min="0" max="2000" step="50" value="300"
+                 style="width:100%"></div>
+        <div class="field wide"><label>播放预灌缓冲（毫秒，防断流吞字）<span id="play_buf_val">300</span> ms</label>
+          <input id="play_buf" type="range" min="0" max="800" step="20" value="300"
+                 style="width:100%"></div>
+      </div>
+      <div class="row"><button class="primary" id="call-save">保存</button><span class="msg" id="call-msg"></span></div>
+      <div class="msg">「问候后继续收音」：用户抢在问候语刚播完时说话，开头几个字被 ASR 丢掉，这段作为预录并入第一句（默认 1000 毫秒）。<br>「滴声对齐」：问候语后播「请在滴声之后开始说话」+ 滴一声，给用户和 VAD 一个明确起点。<b>免提通话建议开启</b>。<br>「滴声后屏蔽期」：滴完之后这段时间收到的声音不计入"用户开口"，用来吃掉扬声器余响，避免 AI 被自己的声音触发。免提回声大的环境可调到 500~800 毫秒。<br><b>「播放预灌缓冲」</b>：播放前先把这么多音频推给对端，避免软电话的抖动缓冲欠载断流——断流的听感就是吞字、像嗓子里卡了东西。默认 300 毫秒；如果还是断续可以加到 500。</div>
+    </div>
+    <div class="panel" data-mode="vision-only">
+      <h2>回拨开场白</h2>
+      <div class="field wide"><label>AI 主动回拨时说的第一句话（改完点生成，会调用一次 TTS）</label>
+        <input id="cb_greeting" placeholder="传真已被接收并分析，让我们继续。"></div>
+      <div class="row">
+        <button class="primary" id="cb-gen">生成回拨开场白</button>
+        <button class="ghost" id="cb-play">试听</button>
+        <span class="msg" id="cb-msg"></span>
+      </div>
+      <div class="msg">回拨接通后先播这段话，然后播传真内容摘要，再说「请在滴声之后继续通话」并滴一声，最后接进 AI 对话。只合成一次，反复使用。</div>
+    </div>
+
+  </section>
+
+  <!-- 语音 -->
+  <section id="tab-voice">
+    <div class="panel" data-mode="staged-only">
+      <h2>语音识别（ASR）</h2>
+      <div class="grid">
+        <div class="field"><label>后端</label>
+          <select id="asr_backend">
+            <option value="deepseek">DeepSeek 语音识别（推荐）</option>
+            <option value="whisper-cli">本地 whisper.cpp</option>
+            <option value="siliconflow">硅基流动（云端 SenseVoice）</option>
+            <option value="openai">OpenAI 兼容</option>
+            <option value="off">关闭</option>
+          </select>
+        </div>
+        <div class="field"><label>服务商预设</label><select id="asr_provider"></select></div>
+        <div class="field"><label>云端 ASR Key（*** 不修改）</label><input id="asr_key" type="password"></div>
+        <div class="field"><label>云端 ASR Base URL</label><input id="asr_base" placeholder="https://api.siliconflow.cn/v1"></div>
+        <div class="field"><label>云端 ASR 模型</label>
+          <div class="inline"><input id="asr_model_search" placeholder="搜索模型名" style="max-width:160px"><select id="asr_model_sel2" style="min-width:220px"><option value="">（先点右侧拉取）</option></select><button class="small" id="fetch-asr">拉取列表</button></div><div class="msg" id="asr_model_sel2-info" style="margin-top:4px"></div>
+        <div class="field wide"><label>或手动填写模型名</label><input id="asr_model_cloud" placeholder="FunAudioLLM/SenseVoiceSmall"></div>
+        </div>
+        <div class="field"><label>本地模型</label><select id="asr_model_sel"></select></div>
+        <div class="field wide"><label>模型路径</label><input id="asr_model_path"></div>
+        <div class="field"><label>语言</label><input id="asr_lang" placeholder="zh"></div>
+      </div>
+    
+      <div class="row"><button class="primary" id="save-asr">保存</button><span class="msg" id="asr-msg"></span></div>
+    </div>
+    <div class="panel" data-mode="staged-only">
+      <h2>语音合成（TTS）</h2>
+      <div class="grid">
+        <div class="field"><label>后端</label>
+          <select id="tts_backend">
+            <option value="deepseek">DeepSeek 语音合成（推荐）</option>
+            <option value="siliconflow">硅基流动 CosyVoice2</option>
+            <option value="edge-tts">Edge TTS（在线）</option>
+            <option value="openai">OpenAI 兼容</option>
+            <option value="off">关闭</option>
+          </select>
+        </div>
+        <div class="field"><label>服务商预设</label><select id="tts_provider"></select></div>
+        <div class="field"><label>音色</label>
+          <div class="inline"><input id="tts_voice" list="dl-voice"><button class="small" id="fetch-voice">载入音色</button></div>
+        </div>
+        <div class="field"><label>云端 TTS Key（*** 不修改）</label><input id="tts_key" type="password"></div>
+        <div class="field"><label>云端 TTS Base URL</label><input id="tts_base" placeholder="https://api.siliconflow.cn/v1"></div>
+        <div class="field"><label>云端 TTS 模型</label>
+          <div class="inline"><input id="tts_model_search" placeholder="搜索模型名" style="max-width:160px"><select id="tts_model_sel2" style="min-width:220px"><option value="">（先点右侧拉取）</option></select><button class="small" id="fetch-tts">拉取列表</button></div><div class="msg" id="tts_model_sel2-info" style="margin-top:4px"></div>
+        <div class="field wide"><label>或手动填写模型名</label><input id="tts_model_cloud" placeholder="FunAudioLLM/CosyVoice2-0.5B"></div>
+        </div>
+      </div>
+    
+      <div class="row"><button class="primary" id="save-tts">保存</button><span class="msg" id="tts-msg"></span></div>
+    </div>
+<div class="panel" data-mode="realtime-only">
+      <h2>端到端语音（实验：直接音频进、音频出）</h2>
+      <div class="grid">
+        <div class="field"><label>启用</label>
+          <select id="rt_enabled"><option value="false">关闭（走 ASR→对话→TTS）</option><option value="true">开启（Qwen-Omni 等）</option></select>
+        </div>
+        <div class="field"><label>模型</label>
+          <div class="inline"><input id="rt_model" list="dl-omni"><button class="small" id="rt-fetch">载入候选</button></div>
+        </div>
+        <div class="field"><label>音色</label><input id="rt_voice" list="dl-voice2"></div>
+        <div class="field"><label>API Key（*** 不修改）</label><input id="rt_key" type="password"></div>
+        <div class="field wide"><label>WebSocket 地址</label><input id="rt_base" placeholder="wss://dashscope.aliyuncs.com/api-ws/v1/realtime"></div>
+        <div class="field wide"><label>人设 / 指令</label><textarea id="rt_instructions"></textarea></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="rt-save">保存</button>
+        <button class="ghost" id="rt-test">测试连接（让模型说一句）</button>
+        <span class="msg" id="rt-msg"></span>
+      </div>
+      <div class="msg">开启后，电话里说的每一句都直接送给模型，模型边生成边回传音频；识别与对话合并成一次往返，实测首包 0.5 秒左右。</div>
+    </div>
+    
+    <div class="panel" data-mode="staged-only">
+      <h2>在线测试：语音合成（TTS）</h2>
+      <div class="grid">
+        <div class="field wide"><label>测试文本</label><textarea id="tts-test-input">您好，我是您的语音助手，这是一段在线合成试听。</textarea></div>
+        <div class="field"><label>音色（留空则用当前配置）</label><input id="tts-test-voice"></div>
+        <div class="field"><label>试听</label><audio id="tts-audio" controls style="width:100%"></audio></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="btn-test-tts">合成并播放</button>
+        <span class="msg" id="tts-test-msg"></span>
+      </div>
+    </div>
+    <div class="panel" data-mode="staged-only">
+      <h2>在线测试：语音识别（ASR）</h2>
+      <div class="grid">
+        <div class="field"><label>音频文件（wav/mp3/m4a/ogg/webm 均可）</label><input type="file" id="asr-file" accept="audio/*"></div>
+        <div class="field"><label>或直接录音</label>
+          <div class="inline"><button class="ghost" id="btn-rec">开始录音</button><span class="msg" id="rec-msg" style="margin:0"></span></div>
+        </div>
+        <div class="field wide"><label>识别结果</label><textarea id="asr-test-text" rows="3" placeholder="识别结果会显示在这里"></textarea></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="btn-test-asr">开始识别</button>
+        <button class="ghost" id="gen-std-tts">生成标准测试语音</button>
+        <span class="msg" id="asr-test-msg"></span>
+      </div>
+      <div class="msg">「生成标准测试语音」会用当前 TTS 合成一段固定文本，识别结果应与之逐字一致——用来验证 ASR 接口是否配好。</div>
+    </div>
+    
+    
+  </section>
+
+  <!-- 话机 -->
+  <section id="tab-phones">
+    <div class="panel">
+      <h2>话机台账与注册状态</h2>
+      <div class="row" style="margin-top:0"><button class="primary" id="apply-phones">重新应用全部话机</button><span class="msg" id="phones-msg"></span></div>
+      <table><thead><tr><th>号码</th><th>名称</th><th>注册</th><th>IP</th><th>互播</th><th>摘机直通</th><th>操作</th></tr></thead><tbody id="phone-body"></tbody></table>
+      <div class="row"><button class="ghost" id="phone-refresh">刷新注册状态</button><span class="msg" id="phone-msg"></span></div>
+    </div>
+    <div class="panel">
+      <h2>新增 / 编辑话机</h2>
+      <div class="grid">
+        <div class="field"><label>号码（分机号）</label><input id="ph-number" placeholder="1003"></div>
+        <div class="field"><label>名称</label><input id="ph-name" placeholder="前台"></div>
+        <div class="field"><label>密码（留空自动生成）</label><input id="ph-pass"></div>
+        <div class="field"><label>摘机直通号码（可选）</label><input id="ph-hotline" placeholder="9000">
+          <div style="font-size:12px;color:var(--muted);line-height:1.55">网关侧配置项：本系统只把它写进「下载配置模板」的说明文字，<b>实际生效需在网关 Web 界面配 Offhook Auto Dial / Hotline</b>。摘机是网关侧的物理事件，Asterisk 收到 INVITE 才知道有呼叫，无法检测摘机。</div>
+        </div>
+        <div class="field"><label>允许互播</label><select id="ph-intercall"><option value="true">允许</option><option value="false">禁止</option></select></div>
+        <div class="field"><label>备注</label><input id="ph-note"></div>
+        <div class="field"><label>收件邮箱（传真发不出去时用）</label><input id="ph-email" placeholder="留空用全局默认"></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="ph-save">保存并应用</button>
+        <button class="ghost" id="ph-template">下载配置模板</button>
+        <span class="msg" id="ph-form-msg"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 传真 -->
+  <section id="tab-fax">
+    <div class="panel">
+      <h2>传真设置</h2>
+      <div class="grid">
+        <div class="field"><label>启用传真</label>
+          <select id="fax_enabled"><option value="true">开启</option><option value="false">关闭</option></select>
+        </div>
+        <div class="field"><label>接收分机号</label><input id="fax_ext" placeholder="600"></div>
+        <div class="field"><label>存档目录</label><input id="fax_spool" placeholder="/var/spool/asterisk/fax"></div>
+        <div class="field"><label>纠错模式 ECM</label>
+          <select id="fax_ecm"><option value="false">关闭（公网 T.38 推荐）</option><option value="true">开启</option></select>
+        </div>
+        <div class="field"><label>单份最多页数</label><input id="fax_pages" type="number" min="1" value="50"></div>
+        <div class="field"><label>传完等待（秒）</label><input id="fax_delay" type="number" min="0" value="3"></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="fax-save">保存并应用</button>
+        <span class="msg" id="fax-msg"></span>
+      </div>
+      <div class="msg">传真走 T.38（UDPTL 4000-4999）或 G.711 回退；对端不支持 T.38 时会自动转音频传真。</div>
+    </div>
+
+    <div class="panel">
+      <h2>收到 / 已存档的传真</h2>
+      <div class="msg" id="fax-ai-hint" style="display:none">AI 视觉分析未启用 —— 在「AI 服务」页把「模型支持视觉功能」打开后即可分析传真</div>
+      <table><thead><tr><th>文件名</th><th>时间</th><th>来源</th><th>页数</th><th>AI 摘要</th><th>操作</th></tr></thead>
+        <tbody id="fax-body"></tbody></table>
+      <div class="row"><button class="ghost" id="fax-refresh">刷新</button><span class="msg" id="fax-list-msg"></span></div>
+    </div>
+
+    <div class="panel">
+      <h2>发送失败的传真</h2>
+      <div class="row" style="margin-top:0"><button class="ghost" id="refresh-failed">刷新</button><span class="msg" id="failed-msg"></span></div>
+      <table><thead><tr><th>文件名</th><th>时间</th><th>大小</th><th>操作</th></tr></thead><tbody id="fax-failed-body"></tbody></table>
+    </div>
+
+    <div class="panel">
+      <h2>预览</h2>
+      <div id="fax-preview" class="msg">选择上面某份传真的「预览」。</div>
+    </div>
+
+    <div class="panel">
+      <h2>发送前的语音提示</h2>
+      <div class="grid">
+        <div class="field"><label>启用提示音</label>
+          <select id="fax_prompt_on"><option value="true">开启</option><option value="false">关闭</option></select>
+        </div>
+        <div class="field"><label>播完后等待（秒）</label><input id="fax_prompt_wait" type="number" min="5" value="30"></div>
+      </div>
+      <div class="field"><label>提示词（改完点「生成提示音」，会调用一次云端 TTS）</label>
+        <textarea id="fax_prompt_text" rows="2" placeholder="感谢接听，这是 AI 下发的传真服务。请按传真机上的开始键接收。如果无法接收，请按 404 结束。"></textarea>
+      </div>
+      <div class="row">
+        <button class="primary" id="fax-prompt-gen">生成提示音</button>
+        <button class="ghost" id="fax-prompt-play">试听</button>
+        <span class="msg" id="fax-prompt-msg"></span>
+      </div>
+      <div class="msg">提示音只合成一次，之后每次发传真都直接播放这段音频，不再调用云端 TTS。用户在等待期间按 4 会被系统识别为"无法接收传真"。</div>
+    </div>
+
+    <div class="panel">
+      <h2>发送失败 / 用户无法接收时的处理</h2>
+      <div class="grid">
+        <div class="field"><label>失败存档目录</label><input id="fax_faildir" placeholder="/var/lib/sipvoice/fax-failed"></div>
+        <div class="field"><label>邮件通知</label>
+          <select id="fax_notify_email"><option value="false">关闭</option><option value="true">开启</option></select>
+        </div>
+        <div class="field"><label>收件人（留空用全局默认；可用 {number} 替换号码）</label><input id="fax_mail_to" placeholder="you@example.com"></div>
+      </div>
+      <div class="row"><button class="primary" id="fax-save2">保存</button><span class="msg" id="fax-msg2"></span></div>
+      <div class="msg">用户按键拒绝或呼叫失败时，传真会移到失败目录，并按下面的邮局设置发邮件（TIFF 自动转 PDF 附件）。</div>
+    </div>
+
+    
+
+    <div class="panel">
+      <h2>发起传真（把存档里的传真原样发出）</h2>
+      <div class="grid">
+        <div class="field"><label>选择传真</label><select id="fax-send-file"></select></div>
+        <div class="field"><label>目标分机号</label><input id="fax-send-dest" placeholder="1003"></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="fax-send">开始发送</button>
+        <span class="msg" id="fax-send-msg"></span>
+      </div>
+      <div class="msg" id="fax-send-status"></div>
+    </div>
+  </section>
+  <!-- 存储 -->
+  <section id="tab-storage">
+    <div class="panel">
+      <h2>录音与日志</h2>
+      <div class="grid">
+        <div class="field"><label>通话录音</label>
+          <select id="rec_on"><option value="true">开启</option><option value="false">关闭</option></select>
+        </div>
+        <div class="field"><label>录音目录</label><input id="rec_dir" placeholder="/data/recordings"></div>
+        <div class="field"><label>录音总量上限（GB）</label><input id="rec_quota" type="number" min="1" value="5"></div>
+        <div class="field"><label>单个日志上限（MB）</label><input id="log_max" type="number" min="5" value="50"></div>
+        <div class="field"><label>日志保留份数</label><input id="log_keep" type="number" min="1" value="5"></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="storage-save">保存并应用</button>
+        <button class="ghost" id="storage-clean">立即清理录音</button>
+        <button class="ghost" id="storage-rotate">立即轮转日志</button>
+        <span class="msg" id="storage-msg"></span>
+      </div>
+      <div class="msg">超过上限时每 5 分钟自动从最旧的文件开始删除，清到 90% 停止；日志按大小切分并压缩。</div>
+    </div>
+    <div class="panel">
+      <h2>当前占用</h2>
+      <table><tbody id="storage-body"></tbody></table>
+      <div class="row"><button class="ghost" id="storage-refresh">刷新</button></div>
+    </div>
+  </section>
+  <!-- 系统 -->
+  <section id="tab-system">
+    <div class="panel">
+      <h2>通知推送（ServerChan）</h2>
+      <div class="grid">
+        <div class="field"><label>启用推送</label>
+          <select id="notify_enabled"><option value="true">开启</option><option value="false">关闭</option></select>
+        </div>
+        <div class="field"><label>SendKey（*** 表示不修改）</label><input id="notify_key" type="password" placeholder="SCT... 或 sctapi 的 SendKey"></div>
+        <div class="field"><label>同类消息最短间隔（分钟）</label><input id="notify_interval" type="number" min="0"></div>
+        <div class="field"><label>推送时机</label>
+          <div class="inline" style="flex-wrap:wrap;gap:14px">
+            <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="notify_startup" style="width:auto">启动时</label>
+            <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="notify_error" style="width:auto">云端调用失败</label>
+            <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="notify_disk" style="width:auto">磁盘超 90%</label>
+          </div>
+        </div>
+      </div>
+      <h3 style="margin-top:16px;font-size:14px">邮件通道</h3>
+      <div class="grid">
+        <div class="field"><label>邮局通知</label>
+          <select id="notify_mail_enabled"><option value="false">关闭</option><option value="true">开启</option></select>
+        </div>
+        <div class="field"><label>邮件主题模板</label><input id="notify_mail_subject" placeholder="[SIPVoice] {title}"></div>
+      </div>
+      <div class="field"><label>邮件正文模板（支持 {title} {body} {time} {host}）</label>
+        <textarea id="notify_mail_body" rows="5" placeholder="{title}&#10;&#10;{body}&#10;&#10;时间：{time}&#10;主机：{host}"></textarea>
+      </div>
+      <div class="row">
+        <button class="primary" id="notify-save">保存</button>
+        <button class="ghost" id="notify-test">发送测试推送</button>
+        <span class="msg" id="notify-msg"></span>
+      </div>
+      <div class="msg">ServerChan 走 Server酱 转发到微信（<a href="https://sct.ftqq.com/" target="_blank" style="color:var(--accent)">sct.ftqq.com</a> 获取 SendKey）；邮局通道用下面「发信邮局」里配置的账号发邮件。两个通道可以同时开启。</div>
+    </div>
+<div class="panel">
+      <h2>邮局设置</h2>
+      <div class="grid">
+        <div class="field"><label>启用邮件通知</label>
+          <select id="mail_enabled"><option value="true">开启</option><option value="false">关闭</option></select>
+        </div>
+        <div class="field"><label>默认收件人</label><input id="mail_notify_to" placeholder="you@example.com"></div>
+        <div class="field"><label>附件格式</label>
+          <select id="mail_pdf"><option value="true">PDF（推荐）</option><option value="false">TIFF</option></select>
+        </div>
+      </div>
+      <h3 style="margin-top:14px;font-size:14px">主邮局</h3>
+      <div class="grid">
+        <div class="field"><label>SMTP 服务器</label><input id="mail_p_host" placeholder="smtp.163.com"></div>
+        <div class="field"><label>端口 / 加密</label>
+          <div class="inline"><input id="mail_p_port" type="number" value="465" style="width:90px">
+            <select id="mail_p_ssl" style="width:130px"><option value="true">SSL</option><option value="false">STARTTLS</option></select></div>
+        </div>
+        <div class="field"><label>账号</label><input id="mail_p_user" placeholder="user@163.com"></div>
+        <div class="field"><label>授权码（*** 表示不修改）</label><input id="mail_p_pass" type="password" placeholder="留空保持不变"></div>
+        <div class="field"><label>发件人名</label><input id="mail_p_name" placeholder="SIPVoice"></div>
+      </div>
+      <h3 style="margin-top:14px;font-size:14px">备用邮局（可选）</h3>
+      <div class="grid">
+        <div class="field"><label>SMTP 服务器</label><input id="mail_b_host" placeholder="smtp.189.cn"></div>
+        <div class="field"><label>端口 / 加密</label>
+          <div class="inline"><input id="mail_b_port" type="number" value="465" style="width:90px">
+            <select id="mail_b_ssl" style="width:130px"><option value="true">SSL</option><option value="false">STARTTLS</option></select></div>
+        </div>
+        <div class="field"><label>账号</label><input id="mail_b_user" placeholder="user@189.cn"></div>
+        <div class="field"><label>授权码（*** 表示不修改）</label><input id="mail_b_pass" type="password" placeholder="留空保持不变"></div>
+      </div>
+      <h3 style="margin-top:16px;font-size:14px">收信转传真（Email to Fax）</h3>
+      <div class="grid">
+        <div class="field"><label>启用收信</label>
+          <select id="rx_enabled"><option value="false">关闭</option><option value="true">开启</option></select>
+        </div>
+        <div class="field"><label>IMAP 服务器</label><input id="rx_host" placeholder="imap.163.com"></div>
+        <div class="field"><label>端口 / 加密</label>
+          <div class="inline"><input id="rx_port" type="number" value="993" style="width:90px">
+            <select id="rx_ssl" style="width:120px"><option value="true">SSL</option><option value="false">明文</option></select></div>
+        </div>
+        <div class="field"><label>账号</label><input id="rx_user" placeholder="fax@163.com"></div>
+        <div class="field"><label>授权码（*** 表示不修改）</label><input id="rx_pass" type="password" placeholder="留空保持不变"></div>
+        <div class="field"><label>信箱</label><input id="rx_box" placeholder="INBOX"></div>
+        <div class="field"><label>轮询间隔（秒）</label><input id="rx_poll" type="number" min="15" max="3600" value="60"></div>
+        <div class="field"><label>允许的发件人（逗号分隔，支持 *@域名）</label><input id="rx_allow" placeholder="me@163.com, *@corp.com"></div>
+        <div class="field"><label>标题关键字</label><input id="rx_tag" placeholder="[FAX]"></div>
+        <div class="field"><label>单封附件上限（MB）</label><input id="rx_max" type="number" min="1" max="50" value="10"></div>
+      </div>
+      <div class="msg">规则：主题含 <b>[FAX]</b> + 发件人在白名单 + 正文里有 <b>[号码]</b>（例如 <code>请发到 [2002]</code>）。
+        命中的邮件会把图片/PDF 附件自动黑白化、按 A4@204dpi 合成多页 TIFF 后传真出去；处理过会标记已读。</div>
+      <div class="row">
+        <button class="ghost" id="rx-test">测试收信</button>
+        <span class="msg" id="rx-msg"></span>
+        <span class="msg" id="rx-status"></span>
+      </div>
+      <div class="row">
+        <button class="primary" id="mail-save">保存</button>
+        <button class="ghost" id="mail-test">发送测试邮件</button>
+        <span class="msg" id="mail-msg"></span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>运行信息</h2>
+      <table><tbody id="sys-body"></tbody></table>
+    </div>
+    <div class="panel">
+      <h2>登录防护</h2>
+      <div class="row" style="margin-top:0"><button class="primary" id="unblock-all">解除全部封锁</button><span class="msg" id="sec-msg"></span></div>
+      <table><tbody id="sec-body"></tbody></table>
+      <div class="row"><button class="ghost" id="sec-refresh">刷新</button><span class="msg" id="sec-msg"></span></div>
+      <div class="msg">同一 IP 在 10 分钟内失败 5 次会被封禁 10 分钟；封禁期间登录直接拒绝。下面可以手动解封。</div>
+    </div>    <div class="panel">
+      <h2>账号管理</h2>
+      <table><thead><tr><th>用户名</th><th>操作</th></tr></thead><tbody id="user-body"></tbody></table>
+      <div class="grid" style="margin-top:12px">
+        <div class="field"><label>当前账号改名</label><input id="u-newname" placeholder="新用户名"></div>
+        <div class="field"><label>当前账号新密码</label><input id="u-newpass" type="password" placeholder="至少 6 位"></div>
+        <div class="field"><label>新增账号用户名</label><input id="u-addname"></div>
+        <div class="field"><label>新增账号密码</label><input id="u-addpass" type="password"></div>
+      </div>
+      <div class="row">
+        <button class="primary" id="u-rename">改名</button>
+        <button class="primary" id="u-pass">改密码</button>
+        <button class="ghost" id="u-add">新增账号</button>
+        <span class="msg" id="u-msg"></span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>HTTPS</h2>
+      <div class="row">
+        <select id="tls-mode"><option value="auto">自签证书（推荐）</option><option value="manual">使用导入证书</option><option value="off">关闭 HTTPS</option></select>
+        <button class="primary" id="tls-apply">应用</button>
+        <span class="msg" id="tls-msg"></span>
+      </div>
+      <div class="msg" id="tls-info"></div>
+      <div class="row">
+        <input type="file" id="tls-cert" accept=".pem,.crt,.cer">
+        <input type="file" id="tls-key" accept=".pem,.key">
+        <button class="ghost" id="tls-upload">导入证书</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>配置导入 / 导出</h2>
+      <div class="msg">
+        导出为单个 JSON 包，涵盖：AI 与语音、处理提示音、会话、通知推送、传真、邮局与收信转传真、
+        话机台账、控制台账号。<br>
+        <b>包格式与程序版本无关</b>：老包新程序能直接读；新版本多出来的区段在旧程序上也会原样保留，
+        升级后再导入不会丢。导入前会自动把当前配置备份到 <code>/etc/sipvoice/backups/pre-import-*</code>。
+      </div>
+      <div class="grid">
+        <div class="field"><label>导出是否包含密钥</label>
+          <select id="cb-secrets">
+            <option value="false">不含密钥（推荐，账号密钥留在本机）</option>
+            <option value="true">包含密钥（整机迁移用，注意保管文件）</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <button class="primary" id="cb-export">导出配置包</button>
+        <span class="msg" id="cb-msg"></span>
+      </div>
+      <h3 style="margin-top:16px;font-size:14px">导入配置包</h3>
+      <div class="row">
+        <input type="file" id="cb-file" accept=".json,application/json">
+        <button class="ghost" id="cb-dry">先校验（不写入）</button>
+        <button class="primary" id="cb-import">导入并应用</button>
+      </div>
+      <div class="msg" id="cb-report" style="white-space:pre-wrap"></div>
+    </div>
+  </section>
+</main>
+
+<datalist id="dl-chat"></datalist>
+<datalist id="dl-asr"></datalist>
+<datalist id="dl-tts"></datalist>
+<datalist id="dl-voice"></datalist>
+<datalist id="dl-omni2"></datalist>
+  <datalist id="dl-omni"></datalist>
+<datalist id="dl-voice2"></datalist>
+
+<script>const $=id=>document.getElementById(id);
+const api=async(p,o)=>{
+  const r=await fetch(p,o);
+  if(r.status===401){showAuth('login');throw new Error('未登录')}
+  const ct=r.headers.get('content-type')||'';
+  const d=ct.includes('json')?await r.json():await r.text();
+  if(!r.ok)throw new Error(typeof d==='string'?d:(d.error||('HTTP '+r.status)));
+  return d;
+};
+const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtSize=n=>n>=1<<30?(n/(1<<30)).toFixed(2)+' GB':n>=1<<20?(n/(1<<20)).toFixed(0)+' MB':(n/1024).toFixed(0)+' KB';
+const fmtRate=n=>n>=1<<20?(n/(1<<20)).toFixed(1)+' MB/s':n>=1024?(n/1024).toFixed(1)+' KB/s':n.toFixed(0)+' B/s';
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  document.querySelectorAll('section').forEach(s=>s.classList.remove('show'));
+  $('tab-'+b.dataset.tab).classList.add('show');
+  if(b.dataset.tab==='models') loadModels();
+  if(b.dataset.tab==='voice') loadModels();
+  if(b.dataset.tab==='phones') loadPhones();
+  if(b.dataset.tab==='storage') loadStorage();
+  if(b.dataset.tab==='call') loadSessions();
+  if(b.dataset.tab==='fax') loadFax();
+  if(b.dataset.tab==='ai') loadUploads();
+  if(b.dataset.tab==='system'){ loadSecurity(); loadMail(); }
+});
+
+let cfg=null;
+// ---- 存储 ----
+function fmtBytes(n){
+  if(!n||n<0) return '0 B';
+  const u=['B','KB','MB','GB','TB'];let i=0,v=n;
+  while(v>=1024&&i<u.length-1){v/=1024;i++}
+  return v.toFixed(v<10?1:0)+' '+u[i];
+}
+function storageBody(){
+  return {
+    recording_enabled:$('rec_on').value==='true',
+    recording_dir:$('rec_dir').value.trim(),
+    recording_quota_gb:parseInt($('rec_quota').value)||5,
+    log_max_mb:parseInt($('log_max').value)||50,
+    log_keep:parseInt($('log_keep').value)||5
+  };
+}
+async function loadStorage(){
+  try{
+    const r=await api('/api/storage');
+    const c=r.config||{}, st=r.stats||{};
+    $('rec_on').value=String(c.recording_enabled!==false);
+    $('rec_dir').value=c.recording_dir||'';
+    $('rec_quota').value=c.recording_quota_gb||5;
+    $('log_max').value=c.log_max_mb||50;
+    $('log_keep').value=c.log_keep||5;
+    const pct=st.disk_total?Math.round(st.bytes*100/st.disk_total):0;
+    $('storage-body').innerHTML=
+      '<tr><th>录音目录</th><td>'+ (st.dir||'-') +'</td></tr>'+
+      '<tr><th>录音占用</th><td>'+ fmtBytes(st.bytes) +'（'+ (st.files||0) +' 个文件）</td></tr>'+
+      '<tr><th>Asterisk 日志</th><td>'+ fmtBytes(st.log_bytes) +'</td></tr>'+
+      '<tr><th>磁盘可用</th><td>'+ fmtBytes(st.disk_free) +' / '+ fmtBytes(st.disk_total) +'</td></tr>';
+  }catch(e){$('storage-msg').textContent='读取失败: '+e.message;$('storage-msg').style.color='var(--bad)'}
+}
+async function storagePost(action,msgEl,okText){
+  msgEl.textContent='处理中…';msgEl.style.color='';
+  try{
+    const url='/api/storage'+(action?('?action='+action):'');
+    const r=await api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(storageBody())});
+    msgEl.textContent=(r&&r.ok)?(okText||'已保存'):('失败：'+((r&&r.message)||'未知错误'));
+    msgEl.style.color=(r&&r.ok)?'var(--ok)':'var(--bad)';
+    await loadStorage();
+  }catch(e){msgEl.textContent='失败: '+e.message;msgEl.style.color='var(--bad)'}
+}
+$('storage-save').onclick=()=>storagePost('', $('storage-msg'), '已保存并应用');
+$('storage-clean').onclick=()=>storagePost('clean', $('storage-msg'), '已清理');
+$('storage-rotate').onclick=()=>storagePost('rotate', $('storage-msg'), '已轮转日志');
+$('storage-refresh').onclick=()=>loadStorage();
+
+// ---- 登录防护 ----
+async function loadSecurity(){
+  try{
+    const r=await api('/api/security');
+    const list=r.blocked||[];
+    if(!list.length){
+      $('sec-body').innerHTML='<tr><td>当前没有被封禁的 IP</td></tr>';
+    }else{
+      $('sec-body').innerHTML=list.map(function(b){
+        const ip=String(b.ip);
+        return '<tr><th>'+ip+'</th><td>失败 '+b.fails+' 次，剩余 '+Math.ceil(b.remaining/60)+' 分钟 '+
+          '<button class="ghost" data-unblock="'+ip+'">解封</button></td></tr>';
+      }).join('');
+      const btns=$('sec-body').querySelectorAll('button[data-unblock]');
+      for(const b of btns){
+        b.onclick=async function(){
+          await api('/api/security',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ip:b.getAttribute('data-unblock')})});
+          $('sec-msg').textContent='已解封 '+b.getAttribute('data-unblock');
+          loadSecurity();
+        };
+      }
+    }
+  }catch(e){$('sec-body').innerHTML='<tr><td>读取失败: '+e.message+'</td></tr>'}
+}
+$('sec-refresh').onclick=()=>loadSecurity();
+
+// ---- 传真 ----
+let faxCfg=null, faxItems=[];
+function fmtFaxSize(n){
+  if(!n) return '0';
+  const u=['B','KB','MB','GB'];let i=0,v=n;
+  while(v>=1024&&i<u.length-1){v/=1024;i++}
+  return v.toFixed(v<10?1:0)+' '+u[i];
+}
+async function loadFax(){
+  try{
+    const r=await api('/api/fax');
+    if(!r.ok){$('fax-list-msg').textContent=r.error||'读取失败';return}
+    faxCfg=r.config||{};
+    faxItems=r.items||[];
+    $('fax_enabled').value=String(faxCfg.enabled!==false);
+    $('fax_ext').value=faxCfg.inbound_ext||'600';
+    $('fax_spool').value=faxCfg.spool||'';
+    $('fax_ecm').value=String(!!faxCfg.ecm);
+    $('fax_pages').value=faxCfg.max_pages||50;
+    $('fax_delay').value=faxCfg.hangup_delay===undefined?3:faxCfg.hangup_delay;
+    $('fax_prompt_on').value=String(faxCfg.prompt_enabled!==false);
+    $('fax_prompt_wait').value=faxCfg.prompt_wait||30;
+    $('fax_prompt_text').value=faxCfg.prompt_text||'';
+    $('fax_faildir').value=faxCfg.fail_dir||'';
+    $('fax_notify_email').value=String(!!faxCfg.notify_email);
+    $('fax_mail_to').value=faxCfg.mail_to||'';
+
+    // 失败目录列表
+    const failed=r.failed||[];
+    if(!failed.length){
+      $('fax-failed-body').innerHTML='<tr><td colspan="4">没有发送失败的传真</td></tr>';
+    }else{
+      $('fax-failed-body').innerHTML=failed.map(function(f){
+        return '<tr><td>'+f.name+'</td><td>'+f.mtime+'</td><td>'+fmtFaxSize(f.size)+'</td>'+
+          '<td><a class="ghost" href="/api/fax?action=failed&file='+encodeURIComponent(f.name)+'">下载</a></td></tr>';
+      }).join('');
+    }
+    $('fax-prompt-msg').textContent=r.prompt_ready?'提示音已生成 ✅':'提示音还没生成，发送前需要先生成';
+    $('fax-prompt-msg').style.color=r.prompt_ready?'var(--ok)':'var(--bad)';
+    $('fax-prompt-play').disabled=!r.prompt_ready;
+
+    if(!faxItems.length){
+      $('fax-body').innerHTML='<tr><td colspan="6">还没有收到传真</td></tr>';
+    }else{
+      $('fax-body').innerHTML=faxItems.map(function(it){
+        const sum=(it.summary||'').replace(/\s+/g,' ').slice(0,60);
+        return '<tr><td>'+it.name+'</td><td>'+it.mod_time+'</td><td>'+(it.caller||'-')+'</td>'+
+          '<td>'+(it.pages<0?'?':it.pages)+'</td>'+
+          '<td style="max-width:280px">'+(sum?esc(sum)+'…':'<span style="color:var(--muted)">未分析</span>')+'</td>'+
+          '<td><button class="ghost" data-prev="'+it.name+'">预览</button> '+
+          '<button class="ghost" data-ai="'+it.name+'">分析</button> '+
+          '<a class="ghost" href="/api/fax?action=download&file='+encodeURIComponent(it.name)+'">下载</a> '+
+          '<button class="ghost" data-pick="'+it.name+'">选中发送</button></td></tr>';
+      }).join('');
+      for(const b of $('fax-body').querySelectorAll('button[data-prev]')){
+        b.onclick=()=>faxPreview(b.getAttribute('data-prev'));
+      }
+      for(const b of $('fax-body').querySelectorAll('button[data-ai]')){
+        b.onclick=()=>faxAnalyze(b.getAttribute('data-ai'));
+      }
+      for(const b of $('fax-body').querySelectorAll('button[data-pick]')){
+        b.onclick=()=>{$('fax-send-file').value=b.getAttribute('data-pick');$('fax-send-msg').textContent='已选中 '+b.getAttribute('data-pick')};
+      }
+    }
+    $('fax-send-file').innerHTML=faxItems.map(it=>'<option value="'+it.name+'">'+it.name+'</option>').join('');
+    updateFaxStatus(r.send,r.last);
+  }catch(e){$('fax-list-msg').textContent='读取失败: '+e.message}
+}
+function updateFaxStatus(s,last){
+  if(!s) return;
+  if(s.running){
+    $('fax-send-status').textContent='发送中 → '+s.target+'（'+Math.round((s.elapsed_ms||0)/1000)+' 秒）';
+    $('fax-send-status').style.color='var(--accent)';
+    setTimeout(faxPoll,2000);
+  }else if(s.message){
+    $('fax-send-status').textContent=(s.ok?'✅ ':'❌ ')+s.message;
+    $('fax-send-status').style.color=s.ok?'var(--ok)':'var(--bad)';
+  }else if(last){
+    $('fax-send-status').textContent='最近一次结果：'+last;
+  }
+}
+async function faxPoll(){
+  try{
+    const r=await api('/api/fax?action=status');
+    updateFaxStatus(r.send,r.last);
+    if(r.send&&!r.send.running&&r.send.ok){ loadFax(); }
+  }catch(e){}
+}
+
+async function faxAnalyze(name){
+  $('fax-list-msg').textContent='AI 分析中（'+name+'）…';
+  $('fax-list-msg').style.color='';
+  try{
+    const r=await api('/api/fax/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file:name})});
+    if(r.ok){
+      $('fax-list-msg').textContent='分析完成（'+r.pages+' 页）';
+      $('fax-list-msg').style.color='var(--ok)';
+      loadFax();
+    }else{
+      $('fax-list-msg').textContent='分析失败: '+(r.error||'未知');
+      $('fax-list-msg').style.color='var(--bad)';
+    }
+  }catch(e){$('fax-list-msg').textContent='分析失败: '+e.message;$('fax-list-msg').style.color='var(--bad)'}
+}
+
+async function faxPreview(name){
+  $('fax-preview').textContent='生成预览中…';
+  try{
+    const r=await api('/api/fax?action=preview&file='+encodeURIComponent(name));
+    if(!r.ok){$('fax-preview').textContent='预览失败';return}
+    $('fax-preview').innerHTML=(r.pages||[]).map(function(p,i){
+      return '<div style="margin-bottom:12px"><div class="msg">第 '+(i+1)+' 页</div>'+
+        '<img src="/api/fax?action=image&name='+encodeURIComponent(p)+'" style="max-width:100%;border:1px solid var(--line);background:#fff"></div>';
+    }).join('')||'没有页面';
+  }catch(e){$('fax-preview').textContent='预览失败: '+e.message}
+}
+$('fax-refresh').onclick=()=>loadFax();
+$('fax-save').onclick=async()=>{
+  $('fax-msg').textContent='保存中…';
+  const body={action:'save',config:{
+    enabled:$('fax_enabled').value==='true',
+    inbound_ext:$('fax_ext').value.trim(),
+    spool:$('fax_spool').value.trim(),
+    ecm:$('fax_ecm').value==='true',
+    max_pages:parseInt($('fax_pages').value)||50,
+    hangup_delay:parseInt($('fax_delay').value)||0,
+    prompt_enabled:$('fax_prompt_on').value==='true',
+    prompt_text:$('fax_prompt_text').value.trim(),
+    prompt_wait:parseInt($('fax_prompt_wait').value)||30,
+    prompt_file:(faxCfg&&faxCfg.prompt_file)||'/var/lib/sipvoice/prompts/fax-intro.wav',
+    send_context:'sipfax'
+  }};
+  try{
+    const r=await api('/api/fax',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    $('fax-msg').textContent=r.message||(r.ok?'已保存':'失败');
+    $('fax-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    if(r.ok) loadFax();
+  }catch(e){$('fax-msg').textContent='保存失败: '+e.message;$('fax-msg').style.color='var(--bad)'}
+};
+$('fax-prompt-gen').onclick=async()=>{
+  if(!$('fax_prompt_text').value.trim()){$('fax-prompt-msg').textContent='请先填写提示词';return}
+  $('fax-prompt-msg').textContent='正在合成（调用一次云端 TTS）…';
+  $('fax-prompt-msg').style.color='';
+  try{
+    const r=await api('/api/fax',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      action:'genprompt',
+      config:{
+        enabled:$('fax_enabled').value==='true',
+        inbound_ext:$('fax_ext').value.trim(),
+        spool:$('fax_spool').value.trim(),
+        ecm:$('fax_ecm').value==='true',
+        max_pages:parseInt($('fax_pages').value)||50,
+        hangup_delay:parseInt($('fax_delay').value)||0,
+        prompt_enabled:$('fax_prompt_on').value==='true',
+        prompt_text:$('fax_prompt_text').value.trim(),
+        prompt_wait:parseInt($('fax_prompt_wait').value)||30,
+        send_context:'sipfax'
+      }})});
+    $('fax-prompt-msg').textContent=r.message||(r.ok?'已生成':'失败');
+    $('fax-prompt-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    if(r.ok) loadFax();
+  }catch(e){$('fax-prompt-msg').textContent='生成失败: '+e.message;$('fax-prompt-msg').style.color='var(--bad)'}
+};
+$('fax-prompt-play').onclick=()=>{ window.open('/api/fax?action=prompt','_blank'); };
+$('fax-save2').onclick=async()=>{
+  $('fax-msg2').textContent='保存中…';
+  try{
+    const r=await api('/api/fax',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save',config:{
+      enabled:$('fax_enabled').value==='true',
+      inbound_ext:$('fax_ext').value.trim(),
+      spool:$('fax_spool').value.trim(),
+      ecm:$('fax_ecm').value==='true',
+      max_pages:parseInt($('fax_pages').value)||50,
+      hangup_delay:parseInt($('fax_delay').value)||0,
+      prompt_enabled:$('fax_prompt_on').value==='true',
+      prompt_text:$('fax_prompt_text').value.trim(),
+      prompt_wait:parseInt($('fax_prompt_wait').value)||30,
+      prompt_file:(faxCfg&&faxCfg.prompt_file)||'/var/lib/sipvoice/prompts/fax-intro.wav',
+      fail_dir:$('fax_faildir').value.trim(),
+      notify_email:$('fax_notify_email').value==='true',
+      mail_to:$('fax_mail_to').value.trim(),
+      send_context:'sipfax'
+    }})});
+    $('fax-msg2').textContent=r.message||(r.ok?'已保存':'失败');
+    $('fax-msg2').style.color=r.ok?'var(--ok)':'var(--bad)';
+  }catch(e){$('fax-msg2').textContent='保存失败: '+e.message;$('fax-msg2').style.color='var(--bad)'}
+};
+
+// ---- 邮局设置 ----
+// 注意：每个元素都要判空。任何一个 id 不存在时直接抛异常，
+// 会让后面所有字段都来不及回填，表现为「刷新后输入框全空」。
+async function loadMail(){
+  const setv=(id,v)=>{ const el=$(id); if(el) el.value=v; };
+  try{
+    const r=await api('/api/mail');
+    const s=r.settings||{}, p=s.primary||{}, b=s.backup||{};
+    setv('mail_enabled',String(s.enabled!==false));
+    setv('mail_notify_to',s.notify_to||'');
+    setv('mail_pdf',String(s.reply_pdf!==false));
+    setv('mail_p_host',p.host||'');
+    setv('mail_p_port',p.port||465);
+    setv('mail_p_ssl',String(p.ssl!==false));
+    setv('mail_p_user',p.username||'');
+    setv('mail_p_pass',p.password||'');
+    setv('mail_p_name',p.from_name||'SIPVoice');
+    setv('mail_b_host',b.host||'');
+    setv('mail_b_port',b.port||465);
+    setv('mail_b_ssl',String(b.ssl!==false));
+    setv('mail_b_user',b.username||'');
+    setv('mail_b_pass',b.password||'');
+    const rx=s.receive||{};
+    setv('rx_enabled',String(!!rx.enabled));
+    setv('rx_host',rx.host||'');
+    setv('rx_port',rx.port||993);
+    setv('rx_ssl',String(rx.ssl!==false));
+    setv('rx_user',rx.username||'');
+    setv('rx_pass',rx.password||'');
+    setv('rx_box',rx.mailbox||'INBOX');
+    setv('rx_poll',rx.poll_seconds||60);
+    setv('rx_allow',(rx.from_allow||[]).join(', '));
+    setv('rx_tag',rx.subject_tag||'[FAX]');
+    setv('rx_max',rx.max_attach_mb||10);
+    if(rx.last_poll||rx.last_result){
+      const el=$('rx-status');
+      if(el){ el.textContent='上次轮询 '+(rx.last_poll||'?')+'：'+(rx.last_result||''); el.style.color=''; }
+    }
+    if(s.last_test){ const el=$('mail-msg'); if(el){ el.textContent=s.last_test; el.style.color=s.last_ok?'var(--ok)':'var(--bad)'; } }
+  }catch(e){ const el=$('mail-msg'); if(el) el.textContent='读取失败: '+e.message; }
+}
+function mailBody(){
+  return {enabled:$('mail_enabled').value==='true',
+    notify_to:$('mail_notify_to').value.trim(),
+    reply_pdf:$('mail_pdf').value==='true',
+    primary:{host:$('mail_p_host').value.trim(),port:parseInt($('mail_p_port').value)||465,
+      ssl:$('mail_p_ssl').value==='true',username:$('mail_p_user').value.trim(),
+      password:$('mail_p_pass').value,from:$('mail_p_user').value.trim(),
+      from_name:$('mail_p_name').value.trim()||'SIPVoice'},
+    backup:{host:$('mail_b_host').value.trim(),port:parseInt($('mail_b_port').value)||465,
+      ssl:$('mail_b_ssl').value==='true',username:$('mail_b_user').value.trim(),
+      password:$('mail_b_pass').value,from:$('mail_b_user').value.trim(),from_name:'SIPVoice'},
+    receive:{enabled:$('rx_enabled').value==='true',
+      host:$('rx_host').value.trim(),
+      port:parseInt($('rx_port').value)||993,
+      ssl:$('rx_ssl').value==='true',
+      username:$('rx_user').value.trim(),
+      password:$('rx_pass').value,
+      mailbox:$('rx_box').value.trim()||'INBOX',
+      poll_seconds:parseInt($('rx_poll').value)||60,
+      from_allow:$('rx_allow').value.split(',').map(x=>x.trim()).filter(Boolean),
+      subject_tag:$('rx_tag').value.trim()||'[FAX]',
+      mark_seen:true,
+      max_attach_mb:parseInt($('rx_max').value)||10}};
+}
+$('mail-save').onclick=async()=>{
+  $('mail-msg').textContent='保存中…';
+  try{
+    const r=await api('/api/mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save',settings:mailBody()})});
+    $('mail-msg').textContent=r.message||'';
+    $('mail-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    if(r.ok) loadMail();   // 回读服务器，确认真的写进去了
+  }catch(e){$('mail-msg').textContent='保存失败: '+e.message;$('mail-msg').style.color='var(--bad)'}
+};
+$('mail-test').onclick=async()=>{
+  $('mail-msg').textContent='正在发送测试邮件…';$('mail-msg').style.color='';
+  try{
+    const r=await api('/api/mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test',to:$('mail_notify_to').value.trim(),settings:mailBody()})});
+    $('mail-msg').textContent=r.message||'';
+    $('mail-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    loadMail();
+  }catch(e){$('mail-msg').textContent='发送失败: '+e.message;$('mail-msg').style.color='var(--bad)'}
+};
+$('rx-test').onclick=async()=>{
+  $('rx-msg').textContent='正在连接 IMAP…';$('rx-msg').style.color='';
+  try{
+    const r=await api('/api/mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'test-receive',settings:mailBody()})});
+    $('rx-msg').textContent=r.message||'';
+    $('rx-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    loadMail();
+  }catch(e){$('rx-msg').textContent='连接失败: '+e.message;$('rx-msg').style.color='var(--bad)'}
+};
+
+$('fax-send').onclick=async()=>{  const file=$('fax-send-file').value, dest=$('fax-send-dest').value.trim();
+  if(!file){$('fax-send-msg').textContent='请先选择一份传真';return}
+  if(!dest){$('fax-send-msg').textContent='请填写目标分机号';return}
+  $('fax-send-msg').textContent='已提交…';
+  try{
+    const r=await api('/api/fax',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send',file:file,dest:dest})});
+    $('fax-send-msg').textContent=r.message||'';
+    faxPoll();
+  }catch(e){$('fax-send-msg').textContent='发送失败: '+e.message}
+};
+
+
+// ---- 模型下拉：搜索 + 选择 ----
+const modelStore = {chat:[],asr:[],tts:[]};
+function renderModelSelect(kind){
+  const selId = kind==='chat'?'chat_model_sel':(kind==='asr'?'asr_model_sel2':'tts_model_sel2');
+  const srcId = kind==='chat'?'chat_model_search':(kind==='asr'?'asr_model_search':'tts_model_search');
+  const inputId = kind==='chat'?'chat_model':(kind==='asr'?'asr_model_cloud':'tts_model_cloud');
+  const sel=$(selId), src=$(srcId), inp=$(inputId);
+  if(!sel||!src||!inp) return;
+  const kw=src.value.trim().toLowerCase();
+  const all=modelStore[kind]||[];
+  const list=kw?all.filter(m=>m.toLowerCase().includes(kw)):all;
+  const cur=inp.value;
+  sel.innerHTML=(list.length?list:['']).map(m=>'<option value="'+m+'"'+(m===cur?' selected':'')+'>'+(m||'（无匹配）')+'</option>').join('');
+  const info=$(selId+'-info');
+  if(info) info.textContent='共 '+all.length+' 个模型'+(kw?('，筛选后 '+list.length+' 个'):'');
+}
+function bindModelSelect(kind){
+  const selId = kind==='chat'?'chat_model_sel':(kind==='asr'?'asr_model_sel2':'tts_model_sel2');
+  const srcId = kind==='chat'?'chat_model_search':(kind==='asr'?'asr_model_search':'tts_model_search');
+  const inputId = kind==='chat'?'chat_model':(kind==='asr'?'asr_model_cloud':'tts_model_cloud');
+  const sel=$(selId), src=$(srcId), inp=$(inputId);
+  if(!sel||src.__bound) return;
+  src.__bound=true;
+  src.oninput=()=>renderModelSelect(kind);
+  sel.onchange=()=>{ if(sel.value) inp.value=sel.value; };
+}
+bindModelSelect('chat');bindModelSelect('asr');bindModelSelect('tts');
+
+// ---- 图片测试 ----
+async function loadUploads(){
+  try{
+    const r=await api('/api/uploads');
+    const files=(r.files||[]);
+    const sel=$('vision-file');
+    if(!sel) return;
+    sel.innerHTML='<option value="">（不选）</option>'+files.map(f=>'<option value="'+f.name+'">'+f.name+' ('+Math.round(f.size/1024)+'KB)</option>').join('');
+    if($('vision-msg')) $('vision-msg').textContent='上传区共 '+files.length+' 个图片';
+  }catch(e){ if($('vision-msg')) $('vision-msg').textContent='读取上传区失败: '+e.message }
+}
+async function runVision(){
+  const msg=$('vision-msg'), out=$('vision-result');
+  const prompt=$('vision-prompt').value.trim();
+  const up=$('vision-upload').files[0];
+  const name=$('vision-file').value;
+  msg.textContent='分析中…'; msg.style.color=''; out.value='';
+  try{
+    let r;
+    if(up){
+      const fd=new FormData();
+      fd.append('file',up); fd.append('prompt',prompt);
+      const resp=await fetch('/api/vision',{method:'POST',body:fd});
+      r=await resp.json();
+    }else if(name){
+      r=await api('/api/vision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,prompt:prompt})});
+    }else{
+      msg.textContent='请先选择上传区的图片，或选择本地文件'; msg.style.color='var(--bad)'; return;
+    }
+    if(r.ok){ out.value=r.reply; msg.textContent='完成（'+r.ms+'ms，'+r.model+'）'; msg.style.color='var(--ok)'; }
+    else{ msg.textContent='失败: '+(r.error||'未知'); msg.style.color='var(--bad)'; }
+  }catch(e){ msg.textContent='失败: '+e.message; msg.style.color='var(--bad)'; }
+}
+if($('vision-run')) $('vision-run').onclick=runVision;
+if($('vision-refresh')) $('vision-refresh').onclick=loadUploads;
+
+
+
+// ---- 异步会话 ----
+async function loadSessions(){
+  try{
+    const r=await api('/api/sessions');
+    const list=r.sessions||[];
+    if(!list.length){
+      $('sess-body').innerHTML='<tr><td colspan="7">当前没有活跃会话</td></tr>';
+    }else{
+      $('sess-body').innerHTML=list.map(function(x){
+        const k=String(x.key);
+        return '<tr><td>'+k+'</td><td>'+x.state+'</td><td>'+x.messages+'</td><td>'+(x.pending||0)+'</td>'+
+          '<td>'+x.updated+'</td><td>'+Math.max(0,Math.round((x.expires_in||0)/60))+' 分</td>'+
+          '<td><button class="ghost" data-sk="'+k+'">清空</button></td></tr>';
+      }).join('');
+      for(const b of $('sess-body').querySelectorAll('button[data-sk]')){
+        b.onclick=async()=>{
+          await api('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear',key:b.getAttribute('data-sk')})});
+          loadSessions();
+        };
+      }
+    }
+  }catch(e){$('sess-body').innerHTML='<tr><td colspan="7">读取失败: '+e.message+'</td></tr>'}
+}
+if($('sess-refresh')) $('sess-refresh').onclick=()=>loadSessions();
+if($('sess-clearall')) $('sess-clearall').onclick=async()=>{
+  await api('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clearall'})});
+  loadSessions();
+};
+if($('sess-save')) $('sess-save').onclick=async()=>{
+  $('sess-msg').textContent='保存中…';
+  try{
+    const cur=await api('/api/config');
+    cur.session={enabled:$('sess_enabled').value==='true',
+      ttl_minutes:parseInt($('sess_ttl').value)||10,
+      max_messages:parseInt($('sess_max').value)||20,
+      callback_policy:$('sess_callback').value,
+      auto_callback_on_fax:$('sess_autofax').value==='true',
+      callback_delay_sec:parseInt($('sess_delay').value)||0};
+    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cur)});
+    $('sess-msg').textContent=r.ok?'已保存':'保存失败';
+    $('sess-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+  }catch(e){$('sess-msg').textContent='保存失败: '+e.message;$('sess-msg').style.color='var(--bad)'}
+};
+
+
+// ---- 开场问候 ----
+if($('call-save')) $('call-save').onclick=async()=>{
+  $('call-msg').textContent='保存中…';
+  try{
+    const cur=await api('/api/config');
+    cur.agent.greeting=$('greeting').value;
+    cur.agent.pre_roll_after_play_ms=parseInt($('pre_roll_ms').value)||0;
+    cur.agent.beep_prompt=$('beep_prompt').value==='true';
+    cur.agent.beep_mute_ms=parseInt($('beep_mute').value)||0;
+    cur.agent.play_buffer_ms=parseInt($('play_buf').value)||0;
+    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cur)});
+    $('call-msg').textContent=r.ok?'已保存':'保存失败';
+    $('call-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+  }catch(e){$('call-msg').textContent='保存失败: '+e.message;$('call-msg').style.color='var(--bad)'}
+};
+
+
+if($('beep_mute')){
+  $('beep_mute').oninput=()=>{ if($('beep_mute_val')) $('beep_mute_val').textContent=$('beep_mute').value; };
+}
+if($('play_buf')){
+  $('play_buf').oninput=()=>{ if($('play_buf_val')) $('play_buf_val').textContent=$('play_buf').value; };
+}
+
+
+// ---- 工作模式显隐 ----
+function applyMode(cfg){
+  const realtime = !!(cfg.realtime && cfg.realtime.enabled);
+  const vision = !!(cfg.ai && cfg.ai.vision_enabled);
+  // 端到端模式：隐藏 ASR/TTS；三步走：隐藏端到端
+  for(const el of document.querySelectorAll('.panel[data-mode]')){
+    const m = el.dataset.mode;
+    let show = true;
+    if(m === 'staged-only')   show = !realtime;
+    if(m === 'realtime-only') show = realtime;
+    if(m === 'vision-only')   show = !realtime && vision;
+    el.classList.toggle('show', show);
+  }
+  // 传真页的 AI 分析按钮：视觉关闭时禁用
+  for(const b of document.querySelectorAll('button[data-ai]')){
+    b.disabled = !(cfg.ai && cfg.ai.vision_enabled);
+    b.title = b.disabled ? '当前模型未启用视觉功能' : '';
+  }
+  if($('fax-ai-hint')){
+    $('fax-ai-hint').style.display = (cfg.ai && cfg.ai.vision_enabled) ? 'none' : '';
+  }
+}
+
+async function saveMode(){
+  $('mode-msg').textContent='保存中…';
+  try{
+    const cur=await api('/api/config');
+    const v=$('pipeline_mode').value==='realtime';
+    cur.realtime.enabled=v;
+    cur.ai.vision_enabled=$('vision_enabled').value==='true';
+    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cur)});
+    $('mode-msg').textContent=r.ok?'已保存':'保存失败';
+    $('mode-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    if(r.ok){ applyMode(cur); loadConfig(); }
+  }catch(e){$('mode-msg').textContent='保存失败: '+e.message;$('mode-msg').style.color='var(--bad)'}
+}
+if($('mode-save')) $('mode-save').onclick=saveMode;
+
+
+// ---- AI 服务页的端到端配置副本 ----
+function syncRt2FromCfg(cfg){
+  const r = cfg.realtime || {};
+  if($('rt2_enabled')) $('rt2_enabled').value = String(!!r.enabled);
+  if($('rt2_model')) $('rt2_model').value = r.model || '';
+  if($('rt2_voice')) $('rt2_voice').value = r.voice || '';
+  if($('rt2_base')) $('rt2_base').value = r.base_url || '';
+  if($('rt2_instructions')) $('rt2_instructions').value = r.instructions || '';
+  if($('rt2_key')) $('rt2_key').value = '';
+}
+if($('rt2-save')) $('rt2-save').onclick = async () => {
+  $('rt2-msg').textContent = '保存中…';
+  try{
+    const cur = await api('/api/config');
+    cur.realtime = cur.realtime || {};
+    cur.realtime.enabled = $('rt2_enabled').value === 'true';
+    cur.realtime.model = $('rt2_model').value.trim();
+    cur.realtime.voice = $('rt2_voice').value.trim();
+    cur.realtime.base_url = $('rt2_base').value.trim();
+    cur.realtime.instructions = $('rt2_instructions').value;
+    const k = $('rt2_key').value;
+    if(k && k !== '***') cur.realtime.api_key = k;
+    const r = await api('/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(cur)});
+    $('rt2-msg').textContent = r.ok ? '已保存' : '保存失败';
+    $('rt2-msg').style.color = r.ok ? 'var(--ok)' : 'var(--bad)';
+    if(r.ok){ $('rt2_key').value=''; loadConfig(); }
+  }catch(e){ $('rt2-msg').textContent='保存失败: '+e.message; $('rt2-msg').style.color='var(--bad)'; }
+};
+if($('rt2-fetch')) $('rt2-fetch').onclick = () => { if($('rt-fetch')) $('rt-fetch').click(); };
+if($('rt2-test')) $('rt2-test').onclick = () => { if($('rt-test')) $('rt-test').click(); };
+
+
+// ---- 各面板的刷新/应用按钮 ----
+if($('refresh-models')) $('refresh-models').onclick=()=>{
+  $('models-msg').textContent='刷新中…';
+  loadModels().then(()=>{ $('models-msg').textContent='已刷新'; $('models-msg').style.color='var(--ok)'; })
+    .catch(e=>{ $('models-msg').textContent='刷新失败: '+e.message; $('models-msg').style.color='var(--bad)'; });
+};
+
+if($('apply-phones')) $('apply-phones').onclick=async()=>{
+  $('phones-msg').textContent='应用中…';
+  try{
+    const r=await api('/api/phones',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'apply'})});
+    $('phones-msg').textContent=r.ok?'已重新应用':'应用失败';
+    $('phones-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    loadPhones();
+  }catch(e){$('phones-msg').textContent='应用失败: '+e.message;$('phones-msg').style.color='var(--bad)'}
+};
+
+if($('refresh-failed')) $('refresh-failed').onclick=()=>{
+  $('failed-msg').textContent='刷新中…';
+  loadFax().then(()=>{ $('failed-msg').textContent='已刷新'; $('failed-msg').style.color='var(--ok)'; })
+    .catch(e=>{ $('failed-msg').textContent='刷新失败: '+e.message; $('failed-msg').style.color='var(--bad)'; });
+};
+
+if($('unblock-all')) $('unblock-all').onclick=async()=>{
+  $('sec-msg').textContent='处理中…';
+  try{
+    const r=await api('/api/security',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'unblockall'})});
+    $('sec-msg').textContent=r.ok?'已解除全部封锁':'操作失败';
+    $('sec-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+    if(typeof loadSecurity==='function') loadSecurity();
+  }catch(e){$('sec-msg').textContent='失败: '+e.message;$('sec-msg').style.color='var(--bad)'}
+};
+
+
+// ---- 生成标准测试语音并识别（验证 ASR 配置） ----
+const STD_TEXT = "现在开始语音识别测试。这句话是由语音合成模型生成的，如果识别结果与它一致，说明接口配置正确。";
+if($('gen-std-tts')) $('gen-std-tts').onclick = async () => {
+  const msg = $('asr-test-msg');
+  msg.textContent = '合成中…'; msg.style.color = '';
+  $('asr-test-text').value = '';
+  try {
+    const r = await api('/api/test/tts', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({text: STD_TEXT})
+    });
+    if(!r.ok){ msg.textContent = '合成失败: ' + (r.error||''); msg.style.color='var(--bad)'; return; }
+    // 把 base64 转成 File 塞进 file input 的兄弟位置，直接走识别
+    const bin = atob(r.audio);
+    const buf = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) buf[i]=bin.charCodeAt(i);
+    const blob = new Blob([buf], {type:'audio/mpeg'});
+    msg.textContent = '合成完成，正在识别…';
+    const fd = new FormData();
+    fd.append('file', blob, 'std-test.mp3');
+    const resp = await fetch('/api/test/asr', {method:'POST', body: fd});
+    const ar = await resp.json();
+    if(ar.ok){
+      $('asr-test-text').value = ar.text || '';
+      const expect = STD_TEXT.replace(/[，。！？、\s]/g,'');
+      const got = (ar.text||'').replace(/[，。！？、\s]/g,'');
+      if(got === expect){
+        msg.textContent = '✅ 完全一致，ASR 配置正确';
+        msg.style.color = 'var(--ok)';
+      }else{
+        msg.textContent = '⚠️ 识别有出入（原句 ' + expect.length + ' 字，识别 ' + got.length + ' 字）';
+        msg.style.color = 'var(--warn)';
+      }
+    }else{
+      msg.textContent = '识别失败: ' + (ar.error||'');
+      msg.style.color = 'var(--bad)';
+    }
+  } catch(e){ msg.textContent = '失败: ' + e.message; msg.style.color='var(--bad)'; }
+};
+
+async function loadConfig(){
+  cfg=await api('/api/config');
+  $('provider').value=cfg.ai.provider||guessProvider(cfg.ai.base_url)||'';
+  $('asr_provider').value=cfg.ai.asr_provider||guessProvider(cfg.ai.asr_base_url||cfg.ai.base_url)||'';
+  $('tts_provider').value=cfg.ai.tts_provider||guessProvider(cfg.ai.tts_base_url||cfg.ai.base_url)||'';
+  applyPresetNote();
+  updateModelsLink(presetById($('provider').value));
+  $('chat_base').value=cfg.ai.base_url||'';
+  $('chat_key').value=cfg.api_key_set?'***':'';
+  $('chat_model').value=cfg.ai.chat_model||'';
+  $('system_prompt').value=cfg.ai.system_prompt||'';
+  if($('greeting')) $('greeting').value=cfg.agent.greeting||'';
+  if($('pre_roll_ms')) $('pre_roll_ms').value=cfg.agent.pre_roll_after_play_ms!==undefined?cfg.agent.pre_roll_after_play_ms:1000;
+  if($('beep_prompt')) $('beep_prompt').value=String(!!cfg.agent.beep_prompt);
+  if($('beep_mute')){ $('beep_mute').value=cfg.agent.beep_mute_ms!==undefined?cfg.agent.beep_mute_ms:300; }
+  if($('beep_mute_val')) $('beep_mute_val').textContent=$('beep_mute').value;
+  if($('play_buf')){ $('play_buf').value=cfg.agent.play_buffer_ms!==undefined?cfg.agent.play_buffer_ms:300; }
+  if($('play_buf_val')) $('play_buf_val').textContent=$('play_buf').value;
+  $('temperature').value=cfg.ai.temperature??0.7;
+  $('asr_backend').value=cfg.ai.asr_backend||'whisper-cli';
+  $('asr_model_path').value=cfg.ai.asr_model_path||'';
+  $('asr_lang').value=cfg.ai.asr_lang||'zh';
+  $('asr_key').value=cfg.ai.asr_api_key||'';
+  $('asr_base').value=cfg.ai.asr_base_url||'';
+  $('asr_model_cloud').value=cfg.ai.asr_model||'';
+  $('tts_backend').value=cfg.ai.tts_backend||'edge-tts';
+  $('tts_voice').value=cfg.ai.tts_voice||'';
+  $('tts_key').value=cfg.ai.tts_api_key||'';
+  $('tts_base').value=cfg.ai.tts_base_url||'';
+  $('tts_model_cloud').value=cfg.ai.tts_model||'';
+  $('silence_ms').value=cfg.agent.silence_ms;  $('min_speech_ms').value=cfg.agent.min_speech_ms;
+  $('energy_threshold').value=cfg.agent.energy_threshold;
+  $('max_utterance_seconds').value=cfg.agent.max_utterance_seconds;
+  $('barge_in').value=String(!!cfg.agent.barge_in);
+  $('audio_listen').value=cfg.audio.listen||'';
+  const tone=cfg.agent.processing_tone||{};
+  $('tone_enabled').value=String(tone.enabled!==false);
+  $('tone_freq').value=tone.freq||800;
+  $('tone_interval').value=tone.interval_ms||1000;
+  $('tone_duration').value=tone.duration_ms||120;
+  $('tone_volume').value=tone.volume??0.15;
+  const st=cfg.agent.speech_tone||{};
+  $('speech_tone_enabled').value=String(st.enabled!==false);
+  $('speech_tone_freq').value=st.freq||880;
+  $('speech_tone_duration').value=st.duration_ms||100;
+  $('speech_tone_volume').value=st.volume??0.12;
+  $('speech_tone_gap').value=cfg.agent.speech_tone_gap_ms!==undefined?cfg.agent.speech_tone_gap_ms:180;
+  $('max_reply_chars').value=cfg.agent.max_reply_chars||0;
+  const dt=cfg.agent.dtmf||{};
+  $('dtmf_enabled').value=String(dt.enabled!==false);
+  $('dtmf_interrupt').value=dt.interrupt||'0';
+  $('dtmf_hangup').value=dt.hangup||'9';
+
+  const rt=cfg.realtime||{};
+  $('rt_enabled').value=String(!!rt.enabled);
+  $('rt_model').value=rt.model||'';
+  $('rt_voice').value=rt.voice||'';
+  $('rt_key').value=rt.api_key||'';
+  $('rt_base').value=rt.base_url||'';
+  $('rt_instructions').value=rt.instructions||'';
+
+  const nt=cfg.notify||{};
+  $('notify_enabled').value=String(!!nt.enabled);
+  $('notify_key').value=nt.serverchan_key||'';
+  $('notify_interval').value=Math.round((nt.min_interval_ms||300000)/60000);
+  $('notify_startup').checked=!!nt.on_startup;
+  $('notify_error').checked=nt.on_error!==false;
+  $('notify_disk').checked=nt.on_disk!==false;
+  const ss=cfg.session||{};
+  if($('sess_enabled')) $('sess_enabled').value=String(ss.enabled!==false);
+  if($('sess_ttl')) $('sess_ttl').value=ss.ttl_minutes||10;
+  if($('sess_max')) $('sess_max').value=ss.max_messages||20;
+  if($('sess_callback')) $('sess_callback').value=ss.callback_policy||'ask';
+  if($('sess_autofax')) $('sess_autofax').value=String(!!ss.auto_callback_on_fax);
+  if($('sess_delay')) $('sess_delay').value=ss.callback_delay_sec!==undefined?ss.callback_delay_sec:10;
+  if($('notify_mail_enabled')) $('notify_mail_enabled').value=String(!!nt.mail_enabled);
+  if($('notify_mail_subject')) $('notify_mail_subject').value=nt.mail_subject||'[SIPVoice] {title}';
+  if($('notify_mail_body')) $('notify_mail_body').value=nt.mail_body||'{title}\r\n\r\n{body}\r\n\r\n时间：{time}\r\n主机：{host}';
+
+  // 按当前工作模式显隐面板（页面加载即生效）
+  applyMode(cfg);
+}
+
+// payload 以「已保存的完整配置」为底，只覆盖本页控件负责的字段。
+// 这样在某一页点「保存」不会把其它页的设置（开场白/会话/存储/视觉开关等）重置成默认值。
+function payload(){
+  const base=(typeof cfg!=='undefined'&&cfg)?cfg:{};
+  const clone=o=>o?JSON.parse(JSON.stringify(o)):{};
+  const view=clone(base);
+  const ai=view.ai=view.ai||{};
+  // 这几个面板可能不可见（端到端模式），此时沿用已保存值，不能读隐藏控件
+  const stagedGiven=$('chat_base')&&$('chat_base').offsetParent!==null;
+  return Object.assign(view,{
+    audio:Object.assign(view.audio||{},{listen:$('audio_listen').value.trim()||'127.0.0.1:9092'}),
+    ai:Object.assign(ai,{
+      provider:stagedGiven?($('provider').value||ai.provider||''):(ai.provider||''),
+      base_url:$('chat_base').value.trim(),
+      api_key:$('chat_key').value.trim(),
+      chat_model:$('chat_model').value.trim(),
+      max_tokens:ai.max_tokens||0,
+      system_prompt:$('system_prompt').value,
+      temperature:parseFloat($('temperature').value)||0.7,
+      asr_backend:$('asr_backend').value,
+      asr_provider:$('asr_provider').value,
+      asr_model_path:$('asr_model_path').value.trim(),
+      asr_lang:$('asr_lang').value.trim(),
+      asr_cmd:ai.asr_cmd||'/usr/bin/whisper-cli',
+      asr_base_url:$('asr_base').value.trim(),
+      asr_api_key:$('asr_key').value.trim(),
+      asr_model:$('asr_model_cloud').value.trim(),
+      tts_backend:$('tts_backend').value,
+      tts_provider:$('tts_provider').value,
+      tts_voice:$('tts_voice').value.trim(),
+      tts_cmd:ai.tts_cmd||'/opt/edge-tts/bin/edge-tts',
+      tts_rate:ai.tts_rate||'+0%',
+      tts_base_url:$('tts_base').value.trim(),
+      tts_api_key:$('tts_key').value.trim(),
+      tts_model:$('tts_model_cloud').value.trim()
+    }),
+    agent:Object.assign(view.agent||{},{
+      greeting:$('greeting')?$('greeting').value:(view.agent||{}).greeting||'',
+      max_utterance_seconds:+$('max_utterance_seconds').value||15,
+      silence_ms:+$('silence_ms').value||700,
+      min_speech_ms:+$('min_speech_ms').value||200,
+      energy_threshold:+$('energy_threshold').value||700,
+      barge_in:$('barge_in').value==='true',
+      max_reply_chars:+$('max_reply_chars').value||0,
+      processing_tone:{
+        enabled:$('tone_enabled').value==='true',
+        freq:+$('tone_freq').value||800,
+        interval_ms:+$('tone_interval').value||1000,
+        duration_ms:+$('tone_duration').value||120,
+        volume:parseFloat($('tone_volume').value)||0.15
+      },
+      speech_tone:{
+        enabled:$('speech_tone_enabled').value==='true',
+        freq:+$('speech_tone_freq').value||880,
+        duration_ms:+$('speech_tone_duration').value||100,
+        volume:parseFloat($('speech_tone_volume').value)||0.12
+      },
+      speech_tone_gap_ms:+$('speech_tone_gap').value||180,
+      dtmf:{
+        enabled:$('dtmf_enabled').value==='true',
+        interrupt:$('dtmf_interrupt').value||'0',
+        hangup:$('dtmf_hangup').value||'9'
+      }
+    }),
+    realtime:Object.assign(view.realtime||{},{
+      enabled:$('rt_enabled').value==='true',
+      model:$('rt_model').value.trim(),
+      voice:$('rt_voice').value.trim(),
+      api_key:$('rt_key').value.trim(),
+      base_url:$('rt_base').value.trim(),
+      instructions:$('rt_instructions').value
+    }),
+    notify:Object.assign(view.notify||{},{
+      enabled:$('notify_enabled').value==='true',
+      serverchan_key:$('notify_key').value.trim(),
+      min_interval_ms:Math.round((parseFloat($('notify_interval').value)||5)*60000),
+      on_startup:$('notify_startup').checked,
+      on_error:$('notify_error').checked,
+      on_disk:$('notify_disk').checked,
+      mail_enabled:$('notify_mail_enabled')?$('notify_mail_enabled').value==='true':(view.notify||{}).mail_enabled||false,
+      mail_subject:$('notify_mail_subject')?$('notify_mail_subject').value.trim():(view.notify||{}).mail_subject||'',
+      mail_body:$('notify_mail_body')?$('notify_mail_body').value:(view.notify||{}).mail_body||''
+    })
+  });
+}
+
+async function saveConfig(msgEl){
+  try{
+    const r=await api('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});
+    msgEl.textContent=(r&&r.ok)?'已保存，新通话生效':'保存失败';
+    msgEl.style.color=(r&&r.ok)?'var(--ok)':'var(--bad)';
+    await loadConfig();
+  }catch(e){msgEl.textContent='保存失败: '+e.message;msgEl.style.color='var(--bad)'}
+}
+$('save-ai').onclick=()=>saveConfig($('ai-msg'));
+$('save-voice').onclick=()=>saveConfig($('voice-msg'));
+$('save-tone').onclick=()=>saveConfig($('tone-msg'));
+$('save-provider').onclick=()=>saveConfig($('provider-msg'));
+$('save-asr').onclick=()=>saveConfig($('asr-msg'));
+$('save-tts').onclick=()=>saveConfig($('tts-msg'));
+$('test-ai').onclick=async()=>{
+  $('ai-msg').textContent='测试中…';
+  try{
+    const r=await api('/api/test',{method:'POST'});
+    $('ai-msg').textContent=r.ok?('可用：'+r.message+'（'+r.ms+'ms）'):('不可用：'+r.message);
+    $('ai-msg').style.color=r.ok?'var(--ok)':'var(--bad)';
+  }catch(e){$('ai-msg').textContent='测试失败: '+e.message;$('ai-msg').style.color='var(--bad)'}
+};
+
+async function loadModels(){
+  const r=await api('/api/models');
+  $('model-dir').textContent='模型目录：'+(r.dir||'');
+  const body=$('model-body');body.innerHTML='';
+  (r.models||[]).forEach(m=>{
+    const tr=document.createElement('tr');
+    let st=m.installed?'<span class="tag ok">已安装</span>':(m.busy?'<span class="tag busy">下载中 '+Math.round((m.progress||0)*100)+'%</span>':'<span class="tag">未安装</span>');
+    if(m.active)st+=' <span class="tag ok">使用中</span>';
+    tr.innerHTML='<td>'+esc(m.name)+'<br><span style="color:var(--muted);font-size:12px">'+esc(m.desc||'')+'</span></td>'+
+      '<td>'+fmtSize(m.size)+'</td><td>'+st+'</td><td></td>';
+    const td=tr.lastElementChild;
+    if(!m.installed){
+      const b=document.createElement('button');b.className='small';b.textContent='下载';
+      b.onclick=async()=>{await api('/api/models/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:m.name})});loadModels()};
+      td.appendChild(b);
+    }else{
+      if(!m.active){
+        const b=document.createElement('button');b.className='small';b.textContent='启用';
+        b.onclick=async()=>{await api('/api/models/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:m.name})});await loadConfig();loadModels()};
+        td.appendChild(b);
+      }
+      const d=document.createElement('button');d.className='small danger';d.style.marginLeft='6px';d.textContent='删除';
+      d.onclick=async()=>{if(confirm('删除 '+m.name+' ？')){await api('/api/models/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:m.name})});loadModels()}};
+      td.appendChild(d);
+    }
+    body.appendChild(tr);
+  });
+  const sel=$('asr_model_sel');sel.innerHTML='';
+  (r.models||[]).filter(m=>m.installed).forEach(m=>{
+    const o=document.createElement('option');o.value=m.name;o.textContent=m.name;sel.appendChild(o);
+  });
+  const cur=(cfg&&cfg.ai&&cfg.ai.asr_model_path||'').split('/').pop();
+  if(cur)sel.value=cur;
+  sel.onchange=()=>{$('asr_model_path').value=(r.dir||'')+'/'+sel.value};
+}
+
+$('btn-upload').onclick=async()=>{
+  const f=$('upload').files[0];
+  if(!f){$('upload-msg').textContent='先选文件';return}
+  const fd=new FormData();fd.append('file',f);
+  $('upload-msg').textContent='上传中…';
+  try{
+    const r=await api('/api/models/upload',{method:'POST',body:fd});
+    $('upload-msg').textContent=r.ok?('上传成功：'+r.name):'上传失败';
+    loadModels();
+  }catch(e){$('upload-msg').textContent='上传失败: '+e.message}
+};
+
+let phoneList=[];
+async function loadPhones(){
+  try{
+    const r=await api('/api/phones');
+    phoneList=r.phones||[];
+    const byAor={};
+    (r.contacts||[]).forEach(c=>byAor[c.aor]=c);
+    const body=$('phone-body');body.innerHTML='';
+    phoneList.forEach(p=>{
+      const ct=byAor[p.number]||{};
+      const reg=ct.uri?'<span class="tag ok">在线</span>':'<span class="tag">离线</span>';
+      const ip=(ct.uri||'').replace(/^[^@]*@/,'').replace(/;.*$/,'');
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(p.number)+'</td><td>'+esc(p.name)+'</td><td>'+reg+'</td><td>'+esc(ip)+'</td>'+
+        '<td>'+(p.allow_intercall?'允许':'禁止')+'</td><td>'+esc(p.hotline||'—')+'</td><td></td>';
+      const td=tr.lastElementChild;
+      const eb=document.createElement('button');eb.className='small';eb.textContent='编辑';
+      eb.onclick=()=>{
+        $('ph-number').value=p.number;$('ph-name').value=p.name;$('ph-pass').value='';
+        $('ph-hotline').value=p.hotline||'';$('ph-intercall').value=String(!!p.allow_intercall);
+        $('ph-note').value=p.note||'';
+        $('ph-email').value=p.email||'';
+      };
+      const db=document.createElement('button');db.className='small danger';db.style.marginLeft='6px';db.textContent='删除';
+      db.onclick=async()=>{
+        if(confirm('删除话机 '+p.number+' ？')){
+          try{await api('/api/phones',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',number:p.number})});loadPhones()}
+          catch(e){$('phone-msg').textContent=e.message}
+        }
+      };
+      td.appendChild(eb);td.appendChild(db);
+      body.appendChild(tr);
+    });
+    $('phone-msg').textContent=r.error?('Asterisk: '+r.error):'';
+  }catch(e){$('phone-msg').textContent='加载失败: '+e.message}
+}
+$('phone-refresh').onclick=()=>loadPhones();
+$('ph-save').onclick=async()=>{
+  const phone={
+    number:$('ph-number').value.trim(),
+    name:$('ph-name').value.trim(),
+    password:$('ph-pass').value,
+    hotline:$('ph-hotline').value.trim(),
+    allow_intercall:$('ph-intercall').value==='true',
+    note:$('ph-note').value.trim(),
+    email:$('ph-email').value.trim(),
+    enabled:true
+  };
+  if(!phone.number||!phone.name){$('ph-form-msg').textContent='号码和名称必填';return}
+  try{
+    await api('/api/phones',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'upsert',phone})});
+    $('ph-form-msg').textContent='已保存并应用';
+    loadPhones();
+  }catch(e){$('ph-form-msg').textContent='保存失败: '+e.message}
+};
+$('ph-template').onclick=()=>{
+  const n=$('ph-number').value.trim();
+  if(!n){$('ph-form-msg').textContent='先填号码';return}
+  window.open('/api/phones/template?number='+encodeURIComponent(n)+'&host='+location.hostname,'_blank');
+};
+
+async function loadUsers(){
+  try{
+    const r=await api('/api/users');
+    const body=$('user-body');body.innerHTML='';
+    (r.users||[]).forEach(name=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(name)+(name===r.current?' <span class="tag ok">当前</span>':'')+'</td><td></td>';
+      if(name!==r.current){
+        const b=document.createElement('button');b.className='small danger';b.textContent='删除';
+        b.onclick=async()=>{
+          if(confirm('删除账号 '+name+' ？')){
+            try{await api('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',name:name})});loadUsers()}
+            catch(e){$('u-msg').textContent=e.message}
+          }
+        };
+        tr.lastElementChild.appendChild(b);
+      }
+      body.appendChild(tr);
+    });
+    $('u-newname').placeholder='新用户名（当前：'+r.current+'）';
+  }catch(e){}
+}
+$('u-rename').onclick=async()=>{
+  const n=$('u-newname').value.trim();
+  if(!n)return;
+  try{
+    await api('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'rename',new_name:n})});
+    $('u-msg').textContent='改名成功';loadUsers();
+  }catch(e){$('u-msg').textContent=e.message}
+};
+$('u-pass').onclick=async()=>{
+  const p=$('u-newpass').value;
+  if(p.length<6){$('u-msg').textContent='密码至少 6 位';return}
+  try{
+    await api('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'password',password:p})});
+    $('u-msg').textContent='密码已修改';$('u-newpass').value='';
+  }catch(e){$('u-msg').textContent=e.message}
+};
+$('u-add').onclick=async()=>{
+  const n=$('u-addname').value.trim(),p=$('u-addpass').value;
+  try{
+    await api('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add',name:n,password:p})});
+    $('u-msg').textContent='已新增';$('u-addname').value='';$('u-addpass').value='';loadUsers();
+  }catch(e){$('u-msg').textContent=e.message}
+};
+
+async function loadTLS(){
+  try{
+    const t=await api('/api/tls');
+    $('tls-mode').value=t.mode||'auto';
+    if(t.ok){
+      $('tls-info').textContent='证书：'+t.subject+' ｜ 到期 '+t.not_after+' ｜ '+(t.self_signed?'自签':'已签发')+' ｜ DNS '+(t.dns||[]).join(', ')+' ｜ IP '+(t.ips||[]).join(', ');
+    }else{
+      $('tls-info').textContent='尚未生成证书';
+    }
+  }catch(e){}
+}
+function reloadScheme(mode){
+  const scheme=mode==='off'?'http://':'https://';
+  setTimeout(()=>{location.href=scheme+location.host+location.pathname},1800);
+}
+$('tls-apply').onclick=async()=>{
+  const mode=$('tls-mode').value;
+  try{
+    await api('/api/tls',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode})});
+    $('tls-msg').textContent='已应用，正在切换…';
+    reloadScheme(mode);
+  }catch(e){$('tls-msg').textContent=e.message}
+};
+$('tls-upload').onclick=async()=>{
+  const c=$('tls-cert').files[0],k=$('tls-key').files[0];
+  if(!c||!k){$('tls-msg').textContent='请选择证书和私钥';return}
+  const fd=new FormData();fd.append('cert',c);fd.append('key',k);
+  try{
+    const r=await fetch('/api/tls/upload',{method:'POST',body:fd});
+    if(!r.ok){$('tls-msg').textContent=await r.text();return}
+    $('tls-msg').textContent='导入成功，正在切换…';
+    reloadScheme('manual');
+  }catch(e){$('tls-msg').textContent=e.message}
+};
+
+// ---- 配置导入 / 导出 ----
+// 包里带密钥时浏览器会直接下载，密钥不经过前端内存，这里只负责触发。
+$('cb-export').onclick=()=>{
+  const withSec=$('cb-secrets').value==='true';
+  if(withSec && !confirm('导出包将包含全部云端密钥明文。\n请确认文件不会外流，确定继续？')) return;
+  $('cb-msg').textContent='正在打包…';
+  location.href='/api/config/export?secrets='+(withSec?'1':'0');
+  setTimeout(()=>{$('cb-msg').textContent='已开始下载'},800);
+};
+
+// 把导入报告渲染成易读的几行
+function renderBundleReport(r){
+  const rep=r.report||{};
+  const lines=[];
+  lines.push(r.message||'');
+  if(rep.dry_run) lines.push('（校验模式，未写入任何文件）');
+  lines.push('');
+  const mark={applied:'✅',skipped:'–',failed:'❌'};
+  for(const s of (rep.sections||[])){
+    let t='  '+(mark[s.status]||'?')+' '+s.name.padEnd(8);
+    if(s.items) t+=' ('+s.items+' 项)';
+    if(s.note) t+='  '+s.note;
+    lines.push(t);
+  }
+  if(rep.backup_dir) lines.push('', '导入前备份: '+rep.backup_dir);
+  for(const w of (rep.warnings||[])) lines.push('⚠️ '+w);
+  return lines.join('\n');
+}
+
+async function postBundle(dryRun){
+  const f=$('cb-file').files[0];
+  if(!f){$('cb-report').textContent='请先选择配置文件';return}
+  $('cb-report').textContent=dryRun?'校验中…':'导入中…';
+  try{
+    const text=await f.text();
+    const url='/api/config/import'+(dryRun?'?dry_run=1':'');
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:text});
+    const j=await r.json();
+    if(!r.ok){$('cb-report').textContent='失败: '+(j.message||r.status);return}
+    $('cb-report').textContent=renderBundleReport(j);
+    if(!dryRun && j.ok){
+      // 配置变了，重新拉一遍面板数据
+      try{ await loadConfig(); }catch(e){}
+      try{ await loadMail(); }catch(e){}
+      try{ await loadPhones(); }catch(e){}
+      try{ await loadFax(); }catch(e){}
+    }
+  }catch(e){$('cb-report').textContent='失败: '+e.message}
+}
+
+$('cb-dry').onclick=()=>postBundle(true);
+$('cb-import').onclick=()=>{
+  if(!confirm('导入会覆盖当前的 AI/语音/传真/邮局/话机等配置。\n导入前会自动备份到 /etc/sipvoice/backups/。\n确定继续？')) return;
+  postBundle(false);
+};
+
+async function refresh(){
+  try{
+    const s=await api('/api/status');
+    $('dot-ast').className='dot'+(s.asterisk?' on':'');
+    $('pill-ver').textContent='v'+s.version;
+    const up=s.uptime_sec;
+    $('pill-uptime').textContent='运行 '+Math.floor(up/3600)+'h'+Math.floor(up%3600/60)+'m';
+    $('pill-ai').textContent=s.ai_base?('AI '+s.ai_base.replace(/^https?:\/\//,'')):'AI 未配置';
+    $('p-active').textContent=s.active_calls;
+    $('p-total').textContent=s.total_calls;
+
+    const p=await api('/api/probe');
+    const n=p.now;
+    $('pill-host').textContent=n.cores+' 核 · '+fmtSize(n.mem_total_kb*1024);
+    $('p-cpu').textContent=n.cpu.toFixed(0)+'%';$('b-cpu').style.width=n.cpu+'%';
+    const memUsed=100*(n.mem_total_kb-n.mem_avail_kb)/Math.max(1,n.mem_total_kb);
+    $('p-mem').textContent=fmtSize((n.mem_total_kb-n.mem_avail_kb)*1024)+' / '+fmtSize(n.mem_total_kb*1024);
+    $('b-mem').style.width=memUsed+'%';
+    const diskUsed=100*(n.disk_total-n.disk_free)/Math.max(1,n.disk_total);
+    $('p-disk').textContent=fmtSize(n.disk_total-n.disk_free)+' / '+fmtSize(n.disk_total);
+    $('b-disk').style.width=diskUsed+'%';
+    $('p-load').textContent=n.load1.toFixed(2)+' / '+n.load5.toFixed(2)+' / '+n.load15.toFixed(2);
+    $('p-cores').textContent=n.cores+' 核';
+    $('p-temp').textContent=n.temp_c?n.temp_c.toFixed(1)+' °C':'—';
+    $('p-net').textContent='↓'+fmtRate(n.rx_bps)+'  ↑'+fmtRate(n.tx_bps);
+    const pb=$('proc-body');pb.innerHTML='';
+    Object.entries(n.procs||{}).forEach(([name,pr])=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(name)+'</td><td>'+pr.pid+'</td><td>'+fmtSize(pr.rss_kb*1024)+'</td><td>'+(pr.cpu||0).toFixed(1)+'%</td>';
+      pb.appendChild(tr);
+    });
+
+    const calls=await api('/api/calls');
+    const box=$('calls');
+    if(!calls||!calls.length){box.innerHTML='<div class="msg">暂无通话记录</div>'}
+    else{
+      box.innerHTML='';
+      calls.forEach(c=>{
+        const d=document.createElement('div');d.className='call';
+        const top=document.createElement('div');top.className='top';
+        top.innerHTML='<span>'+new Date(c.start).toLocaleTimeString()+' · '+esc(c.uuid.slice(0,8))+'</span>'+
+          '<span>'+(c.active?'<span class="tag ok">通话中</span>':(c.dur_ms?(c.dur_ms/1000).toFixed(1)+'s':'—'))+'</span>';
+        d.appendChild(top);
+        (c.turns||[]).forEach(t=>{
+          const turn=document.createElement('div');turn.className='turn';
+          turn.innerHTML='<span class="you">你：'+esc(t.you)+'</span><br><span class="bot">AI：'+esc(t.bot)+'</span>';
+          d.appendChild(turn);
+        });
+        box.appendChild(d);
+      });
+    }
+
+    $('sys-body').innerHTML=
+      '<tr><td>版本</td><td>v'+s.version+'</td></tr>'+
+      '<tr><td>运行时长</td><td>'+Math.floor(up/3600)+' 小时 '+Math.floor(up%3600/60)+' 分</td></tr>'+
+      '<tr><td>Asterisk</td><td>'+(s.asterisk?'<span class="tag ok">在线</span>':'<span class="tag">离线</span>')+'</td></tr>'+
+      '<tr><td>AudioSocket</td><td>'+esc(s.audio_listen)+'</td></tr>'+
+      '<tr><td>控制台</td><td>'+esc(s.web_addr)+'</td></tr>'+
+      '<tr><td>AI Base</td><td>'+esc(s.ai_base||'未配置')+'</td></tr>';
+  }catch(e){}
+}
+
+// ---------- 服务商预设 / 在线拉取模型 / 在线测试 ----------
+let presets=[];
+function presetById(id){return presets.find(p=>p.id===id)}
+function guessProvider(base){
+  const b=(base||'').toLowerCase();
+  if(b.includes('deepseek.com'))return 'deepseek';
+  if(b.includes('siliconflow'))return 'siliconflow';
+  if(b.includes('dashscope')||b.includes('compatible-mode'))return 'dashscope';
+  if(b.includes('openai.com'))return 'openai';
+  if(b.includes('groq.com'))return 'groq';
+  if(b.includes('bigmodel.cn'))return 'zhipu';
+  if(b.includes('moonshot.cn'))return 'moonshot';
+  if(b.includes('hunyuan'))return 'hunyuan';
+  if(b.includes('volces.com'))return 'ark';
+  if(b.includes('11434')||b.includes('ollama'))return 'ollama';
+  return '';
+}
+function currentPreset(){return presetById($('provider').value)}
+function fillDatalist(id,items){
+  const dl=$(id);if(!dl)return;dl.innerHTML='';
+  [...new Set(items||[])].forEach(v=>{const o=document.createElement('option');o.value=v;dl.appendChild(o)});
+}
+function applyPresetNote(){
+  const p=currentPreset();
+  $('provider-note').textContent=p?(p.note||('支持：'+[p.chat?'对话':null,p.asr?'识别':null,p.tts?'合成':null].filter(Boolean).join(' / '))):'';
+}
+function fillProviderSelect(sel,cur){
+  sel.innerHTML='';
+  const o0=document.createElement('option');o0.value='';o0.textContent='（未选择，使用当前配置）';sel.appendChild(o0);
+  presets.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;sel.appendChild(o)});
+  sel.value=cur||'';
+}
+async function loadProviders(){
+  try{
+    const r=await api('/api/providers');
+    presets=r.presets||[];
+    const ai=(cfg&&cfg.ai)||{};
+    fillProviderSelect($('provider'),ai.provider||r.guessed||'');
+    fillProviderSelect($('asr_provider'),ai.asr_provider||'');
+    fillProviderSelect($('tts_provider'),ai.tts_provider||'');
+    applyPresetNote();
+  updateModelsLink(presetById($('provider').value));
+  }catch(e){}
+}
+function updateModelsLink(p){
+  const box=$('models-link');
+  if(!box) return;
+  if(p&&p.models_url){
+    box.innerHTML='查看该平台的可用模型与价格：<a href="'+p.models_url+'" target="_blank" rel="noopener" style="color:var(--accent)">'+p.name+' 模型列表</a>'+
+      (p.key_url?' &nbsp;·&nbsp; <a href="'+p.key_url+'" target="_blank" rel="noopener" style="color:var(--accent)">获取 API Key</a>':'');
+    box.style.display='';
+  }else{
+    box.style.display='none';
+  }
+}
+function applyProvider(kind){
+  const sel=kind==='chat'?$('provider'):(kind==='asr'?$('asr_provider'):$('tts_provider'));
+  const p=presetById(sel.value);
+  if(!p)return;
+  if(kind==='chat'){
+    if(p.base_url)$('chat_base').value=p.base_url;
+    // 切到已有 key 的服务商时自动带出（*** 表示已保存但不回传明文，后端会沿用）
+    const saved=(cfg&&cfg.ai&&cfg.ai.provider_keys)||{};
+    if(saved[p.id]){ $('chat_key').value='***'; }
+    updateModelsLink(p);
+    if(p.chat_models&&p.chat_models.length){fillDatalist('dl-chat',p.chat_models);if(!$('chat_model').value)$('chat_model').value=p.chat_models[0]}
+    applyPresetNote();
+  updateModelsLink(presetById($('provider').value));
+  }else if(kind==='asr'){
+    if(p.base_url)$('asr_base').value=p.base_url;
+    if(p.asr_models&&p.asr_models.length){fillDatalist('dl-asr',p.asr_models);$('asr_model_cloud').value=p.asr_models[0]}
+    if(p.asr)$('asr_backend').value=(p.id==='siliconflow')?'siliconflow':'openai';
+  }else{
+    if(p.base_url)$('tts_base').value=p.base_url;
+    if(p.tts_models&&p.tts_models.length){fillDatalist('dl-tts',p.tts_models);$('tts_model_cloud').value=p.tts_models[0]}
+    if(p.voices&&p.voices.length){fillDatalist('dl-voice',p.voices);if(!$('tts_voice').value)$('tts_voice').value=p.voices[0]}
+    if(p.tts)$('tts_backend').value=(p.id==='siliconflow')?'siliconflow':'openai';
+  }
+}
+$('provider').onchange=()=>applyProvider('chat');
+$('asr_provider').onchange=()=>applyProvider('asr');
+$('tts_provider').onchange=()=>applyProvider('tts');
+async function fetchRemote(kind,base,key,field,dlId,btn,msgEl){
+  if(btn.disabled)return;
+  const old=btn.textContent;btn.disabled=true;btn.textContent='拉取中…';
+  msgEl.textContent='正在请求 '+base+'/models …';msgEl.style.color='var(--muted)';
+  try{
+    const q=new URLSearchParams({kind,base,key,field,provider:$('provider').value||''});
+    const r=await api('/api/models/remote?'+q.toString());
+    if(!r.ok)throw new Error(r.error||'拉取失败');
+    fillDatalist(dlId,r.models);
+    // 同时填充下拉选择框
+    modelStore[kind]=r.models||[];
+    renderModelSelect(kind);
+    msgEl.textContent='可用模型 '+r.total+' 个，'+kind+' 候选 '+r.models.length+' 个（'+r.ms+'ms）';
+    msgEl.style.color='var(--ok)';
+  }catch(e){msgEl.textContent='拉取失败: '+e.message;msgEl.style.color='var(--bad)'}
+  finally{btn.disabled=false;btn.textContent=old}
+}
+$('fetch-chat').onclick=()=>fetchRemote('chat',$('chat_base').value,$('chat_key').value,'chat','dl-chat',$('fetch-chat'),$('ai-msg'));$('fetch-asr').onclick=()=>fetchRemote('asr',$('asr_base').value,$('asr_key').value,'asr','dl-asr',$('fetch-asr'),$('voice-msg'));
+$('fetch-tts').onclick=()=>fetchRemote('tts',$('tts_base').value,$('tts_key').value,'tts','dl-tts',$('fetch-tts'),$('voice-msg'));
+$('fetch-voice').onclick=()=>{
+  const p=currentPreset();const voices=[];
+  if(p&&p.voices)voices.push(...p.voices);
+  const m=$('tts_model_cloud').value.trim();
+  if(m&&/cosyvoice/i.test(m))['alex','anna','bella','benjamin','charles','claire','david','diana'].forEach(n=>voices.push(m+':'+n));
+  if($('tts_backend').value==='edge-tts')voices.push('zh-CN-XiaoxiaoNeural','zh-CN-YunxiNeural','zh-CN-YunyangNeural','zh-CN-XiaoyiNeural','zh-CN-YunjianNeural');
+  if(voices.length===0){$('voice-msg').textContent='当前服务商没有内置音色列表，可直接填写';$('voice-msg').style.color='var(--muted)';return}
+  fillDatalist('dl-voice',voices);$('voice-msg').textContent='已载入 '+[...new Set(voices)].length+' 个音色，可在“音色”框下拉选择';$('voice-msg').style.color='var(--ok)';
+};
+
+$('btn-test-tts').onclick=async()=>{  const msg=$('tts-test-msg');msg.textContent='合成中…';msg.style.color='var(--muted)';
+  try{
+    const r=await api('/api/test/tts',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:$('tts-test-input').value,voice:$('tts-test-voice').value.trim()})});
+    if(!r.ok)throw new Error(r.error||'合成失败');
+    const bin=atob(r.audio),arr=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([arr],{type:r.mime||'audio/wav'}));
+    const au=$('tts-audio');au.src=url;au.play().catch(()=>{});
+    msg.textContent='合成成功：'+(r.bytes/1024).toFixed(1)+' KB / '+(r.duration||0).toFixed(1)+' 秒，耗时 '+r.ms+'ms（'+r.backend+'）';
+    msg.style.color='var(--ok)';
+  }catch(e){msg.textContent='合成失败: '+e.message;msg.style.color='var(--bad)'}
+};
+
+let rec=null,recChunks=[];
+$('btn-rec').onclick=async()=>{
+  if(rec&&rec.state==='recording'){rec.stop();return}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    recChunks=[];rec=new MediaRecorder(st);
+    rec.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
+    rec.onstop=()=>{
+      st.getTracks().forEach(t=>t.stop());
+      const blob=new Blob(recChunks,{type:rec.mimeType||'audio/webm'});
+      window.__recFile=new File([blob],'record.webm',{type:blob.type});
+      $('rec-msg').textContent='已录 '+(blob.size/1024).toFixed(0)+' KB，点“开始识别”';
+      $('btn-rec').textContent='重新录音';
+    };
+    rec.start();$('btn-rec').textContent='停止录音';$('rec-msg').textContent='录音中…再点一次停止';
+    setTimeout(()=>{if(rec&&rec.state==='recording'){rec.stop();$('btn-rec').textContent='重新录音'}},15000);
+  }catch(e){$('rec-msg').textContent='无法录音: '+e.message}
+};
+
+$('btn-test-asr').onclick=async()=>{
+  const msg=$('asr-test-msg');
+  const f=$('asr-file').files[0]||window.__recFile;
+  if(!f){msg.textContent='请先选择音频文件，或点“开始录音”';msg.style.color='var(--warn)';return}
+  msg.textContent='识别中…';msg.style.color='var(--muted)';
+  try{
+    const fd=new FormData();fd.append('file',f);
+    const r=await api('/api/test/asr',{method:'POST',body:fd});
+    if(!r.ok)throw new Error(r.error||'识别失败');
+    $('asr-test-text').value=r.text||'（识别结果为空）';
+    msg.textContent='识别完成：'+r.ms+'ms，音频 '+(r.duration||0).toFixed(1)+' 秒，后端 '+r.backend;
+    msg.style.color='var(--ok)';
+  }catch(e){msg.textContent='识别失败: '+e.message;msg.style.color='var(--bad)'}
+};
+
+// ---------- 端到端语音 / 通知推送 ----------
+$('rt-save').onclick=()=>saveConfig($('rt-msg'));
+$('rt-fetch').onclick=()=>{
+  fillDatalist('dl-omni',['qwen3.5-omni-flash-realtime','qwen3.5-omni-plus-realtime','qwen3.8-omni-flash-realtime']);
+  fillDatalist('dl-voice2',['Tina','Ethan','Cherry','Serena','Chelsie','Dylan','Jada']);
+  $('rt-msg').textContent='已载入候选模型与音色，点输入框可下拉选择';$('rt-msg').style.color='var(--ok)';
+};
+$('rt-test').onclick=async()=>{
+  const msg=$('rt-msg');msg.textContent='正在建立会话…';msg.style.color='var(--muted)';
+  try{
+    const r=await api('/api/test/omni',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:$('rt_model').value.trim(),voice:$('rt_voice').value.trim()})});
+    if(!r.ok)throw new Error(r.error||'失败');
+    msg.textContent='连通：建会话 '+r.open_ms+'ms，首包 '+r.first_ms+'ms，音频 '+r.audio_sec.toFixed(1)+'s｜回复：'+(r.reply||'（无）');
+    msg.style.color='var(--ok)';
+  }catch(e){msg.textContent='失败: '+e.message;msg.style.color='var(--bad)'}
+};
+$('notify-save').onclick=()=>saveConfig($('notify-msg'));
+$('notify-test').onclick=async()=>{
+  const msg=$('notify-msg');msg.textContent='发送中…';msg.style.color='var(--muted)';
+  try{
+    const r=await api('/api/test/notify',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key:$('notify_key').value.trim()})});
+    if(!r.ok)throw new Error(r.error||'失败');
+    msg.textContent='已发送，请到微信里查看 Server酱 消息';
+    msg.style.color='var(--ok)';
+  }catch(e){msg.textContent='发送失败: '+e.message;msg.style.color='var(--bad)'}
+};
+
+let authMode='login';
+function showAuth(mode){
+  authMode=mode;$('auth').classList.add('show');
+  $('auth-title').textContent=mode==='setup'?'首次使用：创建管理员账号':'登录控制台';
+  $('auth-desc').textContent=mode==='setup'?'首次部署需要设置控制台用户名和密码。':'请输入用户名和密码。';
+  $('auth-pass2').style.display=mode==='setup'?'block':'none';
+  $('auth-submit').textContent=mode==='setup'?'创建并登录':'登录';
+  $('auth-err').textContent='';
+}
+async function submitAuth(){
+  const u=$('auth-user').value.trim(),p=$('auth-pass').value;
+  if(authMode==='setup'&&p!==$('auth-pass2').value){$('auth-err').textContent='两次密码不一致';return}
+  const url=authMode==='setup'?'/api/setup':'/api/login';
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
+    if(!r.ok){$('auth-err').textContent=await r.text();return}
+    location.reload();
+  }catch(e){$('auth-err').textContent='请求失败: '+e.message}
+}
+$('auth-submit').onclick=submitAuth;
+$('auth-pass').addEventListener('keydown',e=>{if(e.key==='Enter')submitAuth()});
+$('btn-logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});location.reload()};
+
+(async()=>{
+  let st;
+  try{st=await (await fetch('/api/auth')).json()}catch(e){st={need_setup:false,logged_in:false}}
+  if(st.need_setup){showAuth('setup');return}
+  if(!st.logged_in){showAuth('login');return}
+  $('btn-logout').style.display='inline-block';
+  await loadProviders();
+  await loadConfig();
+  await refresh();
+  loadModels();
+  loadUsers();
+  loadTLS();
+  setInterval(refresh,2000);
+})();
+</script>
+</body>
+</html>

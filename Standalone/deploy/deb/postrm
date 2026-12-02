@@ -1,0 +1,42 @@
+#!/bin/sh
+# Agent-SIP postrm：purge 时清理配置与数据（remove 时保留）
+set -e
+
+case "$1" in
+    remove)
+        # 卸载但不删配置：停掉清理定时器，避免它继续指向已删除的脚本
+        if [ -f /etc/systemd/system/agentsip-rec-cleanup.timer ]; then
+            systemctl disable --now agentsip-rec-cleanup.timer >/dev/null 2>&1 || true
+        fi
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        ;;
+    purge)
+        # 停定时器与服务的残留
+        systemctl disable --now agentsip-rec-cleanup.timer >/dev/null 2>&1 || true
+        systemctl stop agentsip >/dev/null 2>&1 || true
+
+        # 包内安装的文件与配置
+        rm -rf /etc/agentsip /opt/agentsip
+        rm -rf /usr/share/agentsip
+        rm -f /etc/sudoers.d/agentsip
+        rm -f /usr/local/sbin/agentsip-rec-cleanup.sh
+        rm -f /usr/local/sbin/agentsip-storage-apply.sh
+        rm -f /etc/systemd/system/agentsip-rec-cleanup.service
+        rm -f /etc/systemd/system/agentsip-rec-cleanup.timer
+        rm -f /etc/default/agentsip-rec
+        # 日志轮转：只在确实是 Agent-SIP 生成的那份时删除
+        if [ -f /etc/logrotate.d/agentsip ] && grep -q 'Agent-SIP' /etc/logrotate.d/agentsip 2>/dev/null; then
+            rm -f /etc/logrotate.d/agentsip
+        fi
+
+        # 运行数据（录音、传真、生成过的提示音）
+        rm -rf /var/lib/agentsip
+
+        if id agentsip >/dev/null 2>&1; then
+            userdel agentsip >/dev/null 2>&1 || true
+        fi
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        ;;
+esac
+
+exit 0

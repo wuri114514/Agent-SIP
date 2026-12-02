@@ -1,0 +1,27 @@
+[Unit]
+Description=Agent-SIP AI Voice Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agentsip
+Group=agentsip
+ExecStart=/opt/agentsip/voicebridge -mode agent -config /etc/agentsip/config.json -web 0.0.0.0:8080
+Environment="PATH=/opt/edge-tts/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Restart=always
+RestartSec=3
+# 日志走 journald：journalctl -u agentsip -f
+StandardOutput=journal
+StandardError=journal
+
+# 基础加固
+PrivateTmp=yes
+ProtectSystem=full
+# 注：ReadWritePaths 里列出的路径必须真实存在，否则 systemd 会以
+# status=226/NAMESPACE 拒绝启动。install.sh 会先建好这些目录。
+ReadWritePaths=/etc/agentsip /opt/agentsip/models /var/lib/agentsip
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+[Unit]
+Description=Agent-SIP PBX 录音滚动清理（默认 5G 上限）
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/agentsip-pbx-rec-cleanup.sh

@@ -1,0 +1,96 @@
+# Gitee Go 流水线：Agent-SIP
+#
+# 与 GitHub Actions 的差别：
+#   - 插件类型是 golangbuild@1（不是 build@go）
+#   - 没有 paths-filter，两边都构建
+#   - 不对 tag 做 Release，产物进制品库手动下载
+#
+# 启用：仓库 → 流水线 → 新建流水线 → YAML 编排 → 粘贴本文件
+
+name: agentsip-build
+displayName: 'Agent-SIP 构建'
+
+triggers:
+  push:
+    - matchType: PRECISE
+      branch: main
+  pr:
+    - matchType: PRECISE
+      branch: main
+
+stages:
+  # ===== Standalone =====
+  - stage:
+      name: build-standalone
+      displayName: 'Standalone 构建'
+      failFast: false
+      steps:
+        - step: golangbuild@1
+          name: standalone-step
+          displayName: '编译 Standalone'
+          inputs:
+            golangVersion: 1.24
+            goals: |
+              set -e
+              cd Standalone
+              go version
+              go vet ./...
+              go test ./... -timeout 120s
+              mkdir -p ../output
+              CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../output/agentsip-standalone-linux-amd64 ./cmd/voicebridge
+              CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o ../output/agentsip-standalone-linux-arm64 ./cmd/voicebridge
+              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../output/agentsip-standalone-windows-amd64.exe ./cmd/voicebridge
+              cd ..
+              sha256sum output/agentsip-standalone-* > output/SHA256SUMS-standalone.txt
+              ls -lh output/
+            uploadArtifact: true
+            uploadArtifactOptions:
+              artifactPath: './output'
+              artifactRepository: 'default'
+              artifactName: 'standalone-build'
+
+  # ===== Extended (PBX) =====
+  - stage:
+      name: build-extended
+      displayName: 'Agent-SIP PBX 构建'
+      failFast: false
+      steps:
+        - step: golangbuild@1
+          name: extended-step
+          displayName: '编译 PBX'
+          inputs:
+            golangVersion: 1.24
+            goals: |
+              set -e
+              cd Extended
+              go version
+              go vet ./...
+              go test ./... -timeout 120s
+              mkdir -p ../output-pbx
+              CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../output-pbx/agentsip-pbx-linux-amd64 ./cmd/voicebridge
+              CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o ../output-pbx/agentsip-pbx-linux-arm64 ./cmd/voicebridge
+              cd ..
+              sha256sum output-pbx/agentsip-pbx-* > output-pbx/SHA256SUMS-pbx.txt
+              ls -lh output-pbx/
+            uploadArtifact: true
+            uploadArtifactOptions:
+              artifactPath: './output-pbx'
+              artifactRepository: 'default'
+              artifactName: 'extended-build'
+
+  # ===== 共享模块检查 =====
+  - stage:
+      name: shared-check
+      displayName: '共享模块检查'
+      failFast: false
+      steps:
+        - step: golangbuild@1
+          name: shared-step
+          displayName: '对比两边 AI 层'
+          inputs:
+            golangVersion: 1.24
+            goals: |
+              chmod +x tools/sync-shared.sh
+              ./tools/sync-shared.sh || true
+              echo "共享模块差异不阻断构建，仅作提示"
+            uploadArtifact: false

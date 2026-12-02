@@ -1,0 +1,85 @@
+#!/bin/sh
+# Agent-SIP postinst：创建用户与目录、写默认配置、启动服务
+set -e
+
+case "$1" in
+    configure)
+        # 1. 系统用户
+        if ! id agentsip >/dev/null 2>&1; then
+            adduser --system --group --no-create-home --shell /usr/sbin/nologin agentsip >/dev/null
+        fi
+
+        # 2. 目录
+        install -d -m 755 /opt/agentsip /opt/agentsip/models
+        install -d -m 770 -o root -g agentsip /etc/agentsip /etc/agentsip/backups /etc/agentsip/tls
+        install -d -m 770 -o agentsip -g agentsip /var/lib/agentsip
+        chown -R agentsip:agentsip /opt/agentsip/models
+
+        # 2.1 录音目录（有独立数据盘就落 /data）
+        if mountpoint -q /data 2>/dev/null; then
+            REC_DIR=/data/recordings
+        else
+            REC_DIR=/var/lib/agentsip/recordings
+        fi
+        install -d -m 750 -o agentsip -g agentsip "$REC_DIR"
+
+        # 3. 运行配置（不覆盖已有）
+        if [ ! -f /etc/agentsip/config.json ]; then
+            install -m 660 -o root -g agentsip \
+                /usr/share/agentsip/config.example.json /etc/agentsip/config.json
+            # 按实际录音目录写 storage 块，避免面板按默认值显示
+            python3 - "$REC_DIR" <<'PYEOF' 2>/dev/null || true
+import json, sys
+rec = sys.argv[1]
+p = '/etc/agentsip/config.json'
+c = json.load(open(p, encoding='utf-8'))
+c.setdefault('storage', {})
+c['storage'].setdefault('recording_enabled', True)
+c['storage']['recording_dir'] = rec
+c['storage'].setdefault('recording_quota_gb', 5)
+c['storage'].setdefault('log_max_mb', 50)
+c['storage'].setdefault('log_keep', 5)
+json.dump(c, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+PYEOF
+            chown root:agentsip /etc/agentsip/config.json 2>/dev/null || true
+            chmod 660 /etc/agentsip/config.json 2>/dev/null || true
+        fi
+
+        # 4. 存储脚本与清理定时器
+        if [ -f /usr/share/agentsip/agentsip-rec-cleanup.sh ]; then
+            install -m 755 /usr/share/agentsip/agentsip-rec-cleanup.sh /usr/local/sbin/agentsip-rec-cleanup.sh
+        fi
+        if [ -f /usr/share/agentsip/agentsip-storage-apply.sh ]; then
+            install -m 755 /usr/share/agentsip/agentsip-storage-apply.sh /usr/local/sbin/agentsip-storage-apply.sh
+        fi
+        if [ -f /usr/share/agentsip/agentsip-rec-cleanup.service ] && [ -f /usr/share/agentsip/agentsip-rec-cleanup.timer ]; then
+            install -m 644 /usr/share/agentsip/agentsip-rec-cleanup.service /etc/systemd/system/
+            install -m 644 /usr/share/agentsip/agentsip-rec-cleanup.timer /etc/systemd/system/
+            systemctl enable --now agentsip-rec-cleanup.timer >/dev/null 2>&1 || true
+        fi
+        # 录音策略默认值
+        if [ ! -f /etc/default/agentsip-rec ]; then
+            cat > /etc/default/agentsip-rec <<EOF
+# Agent-SIP 录音保留策略
+DIR=$REC_DIR
+LIMIT_GB=5
+TARGET_PERCENT=90
+REC=1
+EOF
+            chmod 644 /etc/default/agentsip-rec
+        fi
+
+        # 5. 面板应用存储策略需要提权
+        echo 'agentsip ALL=(root) NOPASSWD: /usr/local/sbin/agentsip-storage-apply.sh' > /etc/sudoers.d/agentsip
+        chmod 440 /etc/sudoers.d/agentsip
+
+        # 6. 服务
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl enable agentsip >/dev/null 2>&1 || true
+        systemctl restart agentsip >/dev/null 2>&1 || true
+
+        echo "Agent-SIP 已安装。控制台：https://<本机IP>:8080（首次访问需创建管理员）"
+        ;;
+esac
+
+exit 0

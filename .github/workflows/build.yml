@@ -1,0 +1,266 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+env:
+  GO_VERSION: '1.24'
+
+jobs:
+  changes:
+    name: 检测改动范围
+    runs-on: ubuntu-latest
+    outputs:
+      standalone: ${{ steps.out.outputs.standalone }}
+      extended: ${{ steps.out.outputs.extended }}
+      shared: ${{ steps.out.outputs.shared }}
+    steps:
+      - uses: actions/checkout@v4
+      # tag 推送时不跑 paths-filter：此时没有 base 可比，filter 会全判 false，
+      # 导致发布流程整体跳过。tag 就是"要发版"，两个产物都该构建。
+      - name: 判断是否 tag 推送
+        id: is_tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "tag=true" >> $GITHUB_OUTPUT
+          else
+            echo "tag=false" >> $GITHUB_OUTPUT
+          fi
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: steps.is_tag.outputs.tag != 'true'
+        with:
+          filters: |
+            standalone:
+              - 'Standalone/**'
+              - '.github/workflows/**'
+            extended:
+              - 'Extended/**'
+              - '.github/workflows/**'
+            shared:
+              - 'tools/sync-shared.sh'
+              - '.github/workflows/**'
+      - name: 汇总输出
+        id: out
+        run: |
+          if [[ "${{ steps.is_tag.outputs.tag }}" == "true" ]]; then
+            echo "standalone=true"  >> $GITHUB_OUTPUT
+            echo "extended=true"    >> $GITHUB_OUTPUT
+            echo "shared=true"      >> $GITHUB_OUTPUT
+            echo "tag 推送，两条路线都构建"
+          else
+            echo "standalone=${{ steps.filter.outputs.standalone }}" >> $GITHUB_OUTPUT
+            echo "extended=${{ steps.filter.outputs.extended }}"     >> $GITHUB_OUTPUT
+            echo "shared=${{ steps.filter.outputs.shared }}"         >> $GITHUB_OUTPUT
+          fi
+
+  lint-standalone:
+    name: Standalone · 静态检查
+    needs: changes
+    if: needs.changes.outputs.standalone == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: Standalone/go.mod
+      - name: gofmt
+        run: |
+          cd Standalone
+          out=$(gofmt -l cmd internal)
+          if [ -n "$out" ]; then echo "以下文件未格式化:"; echo "$out"; exit 1; fi
+      - name: go vet
+        run: cd Standalone && go vet ./...
+      - name: go test
+        run: cd Standalone && go test ./... -timeout 120s
+
+  lint-extended:
+    name: Extended · 静态检查
+    needs: changes
+    if: needs.changes.outputs.extended == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: Extended/go.mod
+      - name: gofmt
+        run: |
+          cd Extended
+          out=$(gofmt -l cmd internal)
+          if [ -n "$out" ]; then echo "以下文件未格式化:"; echo "$out"; exit 1; fi
+      - name: go vet
+        run: cd Extended && go vet ./...
+      - name: go test
+        run: cd Extended && go test ./... -timeout 120s
+
+  build-standalone:
+    name: Standalone · 构建
+    needs: [changes, lint-standalone]
+    if: needs.changes.outputs.standalone == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goarch: amd64
+            suffix: linux-amd64
+          - goarch: arm64
+            suffix: linux-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: Standalone/go.mod
+      - name: 读取版本号
+        id: ver
+        run: |
+          v=$(grep -oP 'var version = "\K[^"]+' Standalone/cmd/voicebridge/main.go)
+          echo "version=$v" >> $GITHUB_OUTPUT
+      - name: 编译
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+        run: |
+          cd Standalone
+          go build -trimpath -ldflags "-s -w" \
+            -o ../dist/agentsip-standalone-${{ steps.ver.outputs.version }}-${{ matrix.suffix }} \
+            ./cmd/voicebridge
+          cd ..
+          sha256sum dist/* > dist/SHA256SUMS-${{ matrix.suffix }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-${{ matrix.suffix }}
+          path: dist/*
+
+  build-standalone-windows:
+    name: Standalone · Windows
+    needs: [changes, lint-standalone]
+    if: needs.changes.outputs.standalone == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: Standalone/go.mod
+      - name: 读取版本号
+        id: ver
+        run: |
+          v=$(grep -oP 'var version = "\K[^"]+' Standalone/cmd/voicebridge/main.go)
+          echo "version=$v" >> $GITHUB_OUTPUT
+      - name: 编译
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: |
+          cd Standalone
+          go build -trimpath -ldflags "-s -w" \
+            -o ../dist/agentsip-standalone-${{ steps.ver.outputs.version }}-windows-amd64.exe \
+            ./cmd/voicebridge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-windows
+          path: dist/*
+
+  build-extended:
+    name: Extended · 构建
+    needs: [changes, lint-extended]
+    if: needs.changes.outputs.extended == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goarch: amd64
+            suffix: linux-amd64
+          - goarch: arm64
+            suffix: linux-arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: Extended/go.mod
+      - name: 读取版本号
+        id: ver
+        run: |
+          v=$(grep -oP 'var version = "\K[^"]+' Extended/cmd/voicebridge/main.go)
+          echo "version=$v" >> $GITHUB_OUTPUT
+      - name: 编译并打包
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+        run: |
+          cd Extended
+          go build -trimpath -ldflags "-s -w" \
+            -o ../dist/agentsip-extended-${{ steps.ver.outputs.version }}-${{ matrix.suffix }} \
+            ./cmd/voicebridge
+          cd ..
+          name=agentsip-extended-${{ steps.ver.outputs.version }}-${{ matrix.suffix }}
+          mkdir -p /tmp/pkg
+          cp dist/${name} /tmp/pkg/voicebridge
+          cp -r Extended/deploy /tmp/pkg/
+          cp Extended/README.md Extended/CHANGELOG.md Extended/LICENSE /tmp/pkg/
+          tar -C /tmp/pkg -czf dist/${name}.tar.gz .
+          rm -rf /tmp/pkg dist/${name}
+          sha256sum dist/* > dist/SHA256SUMS-${{ matrix.suffix }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extended-${{ matrix.suffix }}
+          path: dist/*
+
+  shared-consistency:
+    name: 共享模块一致性
+    needs: changes
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.standalone == 'true' || needs.changes.outputs.extended == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 对比共享模块
+        run: |
+          chmod +x tools/sync-shared.sh
+          ./tools/sync-shared.sh || true
+          echo ""
+          echo "共享模块差异不影响构建；此步骤仅作提示。"
+          echo "若 AI 适配器（internal/adapters）两边不一致，请人工确认是否漏同步。"
+
+  release:
+    name: 发布
+    needs: [build-standalone, build-standalone-windows, build-extended]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: 生成合并的校验和
+        run: |
+          cd artifacts
+          ls -la
+          sha256sum * > SHA256SUMS.txt || true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          body: |
+            同时发布 Standalone（自研 SIP 栈）与 Extended（Asterisk 架构）两个产物。
+
+            | 产物 | 说明 |
+            |---|---|
+            | `agentsip-standalone-*` | 单二进制，零外部依赖，解压即用 |
+            | `agentsip-extended-*.tar.gz` | 需要 Asterisk，含传真与话机管理 |
+
+            版本规则见 [VERSIONING.md](../blob/main/VERSIONING.md)。
