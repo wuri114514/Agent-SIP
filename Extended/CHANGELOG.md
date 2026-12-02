@@ -2,6 +2,46 @@
 
 本项目从"电话能打通"一路做到"可发布"，版本号按 **主.次.修订 b构建** 递增。
 
+## v2.2.11 — extensions.conf 缺 #include，传真与回拨静默失效
+
+### 问题
+
+全新部署后 `fax-send` / `fax-callback` 两个上下文根本不存在，
+但 install.sh 的自检却声称「已生成 extensions_sipfax.conf」——
+文件确实生成了，只是没有任何人 include 它。
+
+完整链条：
+
+```
+extensions_sipfax.conf 生成但无人 include
+  → [fax-send] / [fax-callback] 上下文不存在
+  → 传真发不出去、AI 主动回拨拨不通
+  → Asterisk 对缺失的 include 只记一行警告
+  → install.sh 的「传真拨号方案已加载」自检报 missing
+```
+
+用户看到的是一条 `[警告]`，其余全绿，功能却不可用。
+
+### 修法
+
+1. 模板 `extensions.conf` 补上 `#include extensions_sipfax.conf`（新部署直接正确）
+2. install.sh 加自愈逻辑：部署后检查一遍，缺 include 就追加（修复已部署的老机器）
+
+自愈放在「生成 extensions_sipfax.conf」之前，保证顺序正确。
+
+### 教训
+
+**注释里描述的行为不等于代码实现了该行为。** install.sh 的注释从第一版就写着
+「extensions.conf 里有 #include」，但模板里从来没有这一行，也没有任何代码去补。
+写注释时若是描述别处的行为，应该同时有校验把它钉住。
+
+### 验证
+
+Ubuntu 22.04 + Asterisk 18.10 全新部署实测：
+- 修复前：dialplan 里没有 fax-send / fax-callback
+- 修复后：两个上下文正常加载，fax-send 的 reply/4/i 三个 extension 都在
+
+---
 ## v2.2.10 — install.sh 改错文件组导致 PJSIP 端点消失
 
 ### 问题

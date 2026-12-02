@@ -246,6 +246,27 @@ if [ "$SKIP_ASTERISK" -eq 0 ]; then
         log "已部署：$f"
     done
 
+    # extensions.conf 必须 #include extensions_sipfax.conf。
+    #
+    # 那份文件里是 [fax-send] 与 [fax-callback] 两个上下文，只在
+    # 「控制台保存传真页」或下面的兜底生成时才有内容。若没有 include，
+    # 两个上下文根本不存在，传真发不出去、AI 也拨不回来，
+    # 而 Asterisk 对缺失的 include 只记一行警告 —— 典型的静默故障。
+    #
+    # 老版本的模板漏了这一行，所以这里无论模板怎么写都补齐一次，
+    # 让升级上来的旧部署也能自愈。
+    if [ -f /etc/asterisk/extensions.conf ]; then
+        if ! grep -q 'include[[:space:]]*extensions_sipfax.conf' /etc/asterisk/extensions.conf; then
+            cp -a /etc/asterisk/extensions.conf "/etc/asterisk/extensions.conf.bak.$STAMP"
+            {
+                echo ''
+                echo '; ---- 传真发送与 AI 回拨（install.sh 补齐） ----'
+                echo '#include extensions_sipfax.conf'
+            } >> /etc/asterisk/extensions.conf
+            log "extensions.conf 缺少 include，已补齐"
+        fi
+    fi
+
     # 面板需要写这两份文件（保存话机配置时）
     for f in pjsip.conf extensions.conf; do
         [ -f "/etc/asterisk/$f" ] || continue
@@ -278,9 +299,9 @@ if [ "$SKIP_ASTERISK" -eq 0 ]; then
     fi
 
     # extensions_sipfax.conf：[fax-send] 主动发传真、[fax-callback] AI 主动回拨。
-    # extensions.conf 里有 "#include extensions_sipfax.conf"，但那个文件只有控制台
-    # 保存「传真」页时才会生成。全新部署没见过控制台就拨不出传真、AI 也回拨不了，
-    # 而且 Asterisk 对 include 缺失的文件只记一行警告，属于静默故障。
+    # 上面已确保 extensions.conf 里有对应的 #include，但被 include 的文件本身
+    # 只有控制台保存「传真」页时才会生成。全新部署没见过控制台，Asterisk 仍会
+    # 因 include 缺失只记一行警告 —— 所以这里兜底生成一份。
     #
     # 不手写模板：直接调二进制生成，保证与 fax.RenderDialplan() 逐字一致。
     # 控制台后续保存会覆盖它，所以这里只需要"能用"。
