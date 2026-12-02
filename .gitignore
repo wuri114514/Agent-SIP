@@ -1,6 +1,7 @@
 # 忽略构建产物与本地文件
 
 # 构建产物
+_build/
 dist/
 *.exe
 Standalone/dist/
