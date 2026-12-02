@@ -357,7 +357,7 @@ AI 完全不记得。
   不再依赖安装脚本或 cron 预置；
 - 安装自带的 `deploy/asterisk/extensions.conf` 同样补上主叫号码映射；
 - `upgrade.sh` 的面板健康检查按 `ExecStart` 里的实际 `-web` 端口探测。
-  之前写死 `8080`，用 drop-in 改过端口（如 `10390`）的机器升级后会误判
+  之前写死 `8080`，用 drop-in 改过端口的机器升级后会误判
   「未就绪」并自动回滚。
 
 回归测试：`internal/phones` 锁住「保存话机不能丢掉 callmap 与 include」，
