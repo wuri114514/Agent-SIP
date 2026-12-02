@@ -121,7 +121,7 @@ sudo ./deploy/install.sh
 在真实网络环境下用语音网关拨号验证：
 
 ```
-注册      1002 → sip.wuriweb.cn         ✅
+注册      1002 → <你的 SIP 服务器>       ✅
 接听      INVITE → 180 → 200 → ACK       ✅
 媒体      双向 G.711 RTP                 上行 2285 帧 / 下行 1878 帧
 对话      多轮问答，语义连贯              ASR 0.8s + LLM 0.9s + TTS 2.3s
