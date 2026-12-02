@@ -2,6 +2,51 @@
 
 本项目从"电话能打通"一路做到"可发布"，版本号按 **主.次.修订 b构建** 递增。
 
+## v2.2.12 — 三个面板被误标 vision-only，问候语设置看不见
+
+### 问题
+
+这三个面板写了 `data-mode="vision-only"`：
+
+- 异步会话（同一号码保留上下文）
+- 开场问候与抢话
+- 回拨开场白
+
+而 `applyMode()` 的判定是：
+
+```js
+if (m === 'vision-only') show = !realtime && vision;
+const vision = !!(cfg.ai && cfg.ai.vision_enabled);
+```
+
+AI 视觉功能没开（默认就是关的）时，这三个面板整体隐藏。
+但它们跟视觉能力毫无关系 —— 问候语、会话记忆、回拨开场白都是纯语音功能。
+
+### 症状
+
+面板里找不到「开场白」输入框，也无法调整：
+
+- `greeting`（开场白）
+- `pre_roll_after_play_ms`（问候后继续收音）
+- `beep_prompt` / `beep_mute_ms`（滴声对齐与屏蔽期）
+- `play_buffer_ms`（播放预灌缓冲）
+- 会话记忆的全部参数
+- `callback_greeting`（回拨开场白）
+
+只能通过 API 或直接改 `config.json` 来调。之前排查首字被吞的问题时，
+这些参数一直是绕过面板改的，现在才知道是面板被藏了。
+
+### 为什么一直没发现
+
+从 SIPVoice 时代就是这样。开发时视觉功能是开的，面板正常显示，
+所以没人注意到这个标记写错了。
+
+### 修法
+
+去掉这三处的 `data-mode`，面板始终显示。两条路线一起改。
+`vision-only` 分支仍留在 `applyMode()` 里，将来真有视觉专属面板可直接用。
+
+---
 ## v2.2.11 — extensions.conf 缺 #include，传真与回拨静默失效
 
 ### 问题

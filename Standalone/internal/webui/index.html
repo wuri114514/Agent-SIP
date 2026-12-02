@@ -266,7 +266,7 @@
       <h2>说明</h2>
       <div class="msg">这些参数决定 AI 什么时候认为你说完了、是否允许打断，以及等待时的提示音和按键控制。改完点上面的「保存语音配置」生效，下一通电话开始使用。</div>
     </div>
-      <div class="panel" data-mode="vision-only">
+      <div class="panel">
       <h2>异步会话（同一号码保留上下文）</h2>
       <div class="grid">
         <div class="field"><label>启用会话记忆</label>
@@ -292,7 +292,7 @@
         <tbody id="sess-body"></tbody></table>
       <div class="row"><button class="ghost" id="sess-refresh">刷新</button><button class="ghost" id="sess-clearall">清空全部</button><span class="msg" id="sess-list-msg"></span></div>
     </div>
-      <div class="panel" data-mode="vision-only">
+      <div class="panel">
       <h2>开场问候与抢话</h2>
       <div class="grid">
         <div class="field wide"><label>开场白（接通后 AI 先说的话，留空则不播）</label>
@@ -311,7 +311,7 @@
       <div class="row"><button class="primary" id="call-save">保存</button><span class="msg" id="call-msg"></span></div>
       <div class="msg">「问候后继续收音」：用户抢在问候语刚播完时说话，开头几个字被 ASR 丢掉，这段作为预录并入第一句（默认 1000 毫秒）。<br>「滴声对齐」：问候语后播「请在滴声之后开始说话」+ 滴一声，给用户和 VAD 一个明确起点。<b>免提通话建议开启</b>。<br>「滴声后屏蔽期」：滴完之后这段时间收到的声音不计入"用户开口"，用来吃掉扬声器余响，避免 AI 被自己的声音触发。免提回声大的环境可调到 500~800 毫秒。<br><b>「播放预灌缓冲」</b>：播放前先把这么多音频推给对端，避免软电话的抖动缓冲欠载断流——断流的听感就是吞字、像嗓子里卡了东西。默认 300 毫秒；如果还是断续可以加到 500。</div>
     </div>
-    <div class="panel" data-mode="vision-only">
+    <div class="panel">
       <h2>回拨开场白</h2>
       <div class="field wide"><label>AI 主动回拨时说的第一句话（改完点生成，会调用一次 TTS）</label>
         <input id="cb_greeting" placeholder="刚才我们聊到一半，我继续跟您确认一下。"></div>
