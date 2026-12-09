@@ -14,7 +14,12 @@ const (
 	faxPageDPI    = "204"
 )
 
-// ImageToTIFF 把一批图片（或 PDF）合成一份传真用的多页 TIFF。
+// ImageToTIFF 把一批图片合成一份传真用的多页 TIFF。
+//
+// 只接受位图（JPG/PNG/GIF/BMP/TIFF/WEBP）。不要传 PDF：Ubuntu 22.04 起
+// ImageMagick 的默认安全策略禁用 PDF 解码，convert 会直接报
+// "attempt to perform an operation not allowed by the security policy 'PDF'"。
+// 邮件解析侧已经挡掉了 PDF（见 mail.faxPageExts 的注释），这里不再重复判断。
 //
 // 处理链：自动定向 → 白底去透明 → 灰度 → 缩放到 A4@204dpi → 居中补白 →
 // 对比度拉伸 → 轻锐化 → 二值化 → G4 压缩。

@@ -122,8 +122,13 @@ type sendState struct {
 }
 
 var (
-	state   = &sendState{}
-	logPath = "/var/log/asterisk/messages.log"
+	state = &sendState{}
+	// logPath 是 Asterisk 的主日志。
+	//
+	// 注意文件名：logger.conf 里的输出目标是 "messages"，
+	// 落地文件就是 /var/log/asterisk/messages，没有 .log 后缀。
+	// 写错会让 ReadLastResult 永远返回空，面板上「最近一次传真结果」就一直是空的。
+	logPath = "/var/log/asterisk/messages"
 )
 
 // astCLI 执行 Asterisk CLI（优先 sudo）。

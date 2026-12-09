@@ -2,6 +2,88 @@
 
 本项目从"电话能打通"一路做到"可发布"，版本号按 **主.次.修订 b构建** 递增。
 
+## v2.2.14 — 传真收发与日志轮转的四个静默故障
+
+这版修的都是「装完看起来一切正常，实际功能不可用、日志里也只有一行
+看不懂的报错」的问题。全部在 Ubuntu 22.04 + Asterisk 18.10 上实机验证过。
+
+### 1. 收传真 100% 失败：asterisk 写不进传真目录
+
+对端传真机显示 COMM.ERROR，本机一个 TIFF 都收不到。
+
+```
+WARNING res_fax_spandsp.c:
+WARNING T.30 Cannot open target TIFF file
+'/var/spool/asterisk/fax/20261209-024905.tiff'
+```
+
+传真目录要被两个不同用户写：`res_fax_spandsp` 以 `asterisk` 身份创建 TIFF，
+邮件转传真以 `agentsip-pbx` 身份生成 TIFF。install.sh 原来只设成
+`asterisk:asterisk 750`（邮件转传真 Permission denied），后来改成
+`agentsip-pbx:agentsip-pbx 755`（收传真挂），**两个用户从没在任何一边
+同时可写**。
+
+修法：目录归 `agentsip-pbx` 组给组写权限，把 `asterisk` 拉进这个组，
+并在 bind mount 之后重新落实一次权限。
+
+### 2. 重装后传真目录变成 //deleted
+
+`uninstall.sh --purge` 之后再装，传真与邮件转传真全部静默失败，
+连 root 都写不进目录：
+
+```
+findmnt /var/spool/asterisk/fax
+/dev/vda1[/var/lib/agentsip-pbx/fax//deleted]
+```
+
+根因：`--purge` 直接 `rm -rf` 了 bind mount 的源目录，挂载还指着已被
+删除的 inode，fstab 里的记录也没清。
+
+修法：删除目录**之前**先 umount，并把 fstab 里对应的 bind 记录一并移除。
+用 awk 精确匹配，不会误删其它挂载。
+
+### 3. 日志涨到 4.3 GB：logrotate 文件名写错
+
+```
+logrotate 配置写: /var/log/asterisk/messages.log
+实际文件叫:       /var/log/asterisk/messages
+```
+
+logger.conf 的输出目标是 `messages`，落地文件没有 `.log` 后缀。
+logrotate 找不到文件就静默跳过，日志一路涨到 4.3 GB。
+
+同一个错误出现在三处：`deploy/logrotate-asterisk`、
+`agentsip-pbx-storage-apply.sh` 生成的配置、以及 Go 侧读日志的路径
+（`fax.ReadLastResult` 与面板「日志占用」统计都因读不到文件而恒为空）。
+
+### 4. 重装时 install.sh 静默中止
+
+```
+useradd: group agentsip-pbx exists
+```
+
+`userdel` 删了用户却留着同名组，下次 `useradd` 撞上已存在的组，配合
+`set -e` 让安装在这一步中止。
+
+修法：install.sh 组已存在时用 `useradd -g` 挂上去；
+uninstall.sh 删用户时把同名组一并删掉。
+
+### 附带：邮件转传真不再收 PDF
+
+Ubuntu 22.04 起 ImageMagick 默认策略禁用 PDF 解码，收进来也转不成 TIFF，
+只会变成一条 convert 报错。现在解析阶段就明确拒绝并提示
+「PDF 不能直接发传真，请附 JPG/PNG 图片」。
+
+### 实机验证
+
+Ubuntu 22.04 + Asterisk 18.10 完整 --purge 重装流程：
+
+- `uninstall --purge` → 正确解除两个 bind mount、清空 fstab、删组
+- `install.sh` → 复用残留组建用户、asterisk 入组、目录 775
+- 收传真 → 2 次接收全部成功，落地 2 页 1728px 宽标准 G3 TIFF
+- logrotate → 强制测试通过，4.1G 日志截断后正常轮转
+
+---
 ## v2.2.12 — 三个面板被误标 vision-only，问候语设置看不见
 
 ### 问题

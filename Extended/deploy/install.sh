@@ -102,8 +102,20 @@ unset _missing
 
 # ---------- 2. 用户与目录 ----------
 if ! id agentsip-pbx >/dev/null 2>&1; then
-    useradd --system --no-create-home --shell /usr/sbin/nologin agentsip-pbx
-    log "已创建系统用户 agentsip-pbx"
+    # 「组已存在但用户没了」是重装时的常见状态：
+    #   - 上一次 uninstall.sh --purge 执行过 userdel，但组没有被删掉；
+    #   - 或者手工把 asterisk 加进过这个组，userdel 之后组保留了下来。
+    # 这时直接 useradd 会报 "group agentsip-pbx exists"，配合 set -e
+    # 整个安装脚本会在这一步静默中止（日志里只有一行 useradd 报错）。
+    # 所以先看组在不在：在就直接用 -g 挂上去，不在才让 useradd 自己建。
+    if getent group agentsip-pbx >/dev/null 2>&1; then
+        useradd --system --no-create-home --shell /usr/sbin/nologin \
+            -g agentsip-pbx agentsip-pbx
+        log "已创建系统用户 agentsip-pbx（复用已存在的同名组）"
+    else
+        useradd --system --no-create-home --shell /usr/sbin/nologin agentsip-pbx
+        log "已创建系统用户 agentsip-pbx"
+    fi
 fi
 # 面板需要读 Asterisk 写的录音与传真文件（属于 asterisk 组）
 if getent group asterisk >/dev/null 2>&1; then
@@ -338,13 +350,35 @@ DROPIN
 
     # ---------- 5.1 存储与日志保留 ----------
     # REC_DIR / FAX_DIR 已在第 4 步按是否有独立数据盘算好
-    install -d -m 750 -o asterisk -g asterisk "$REC_DIR" "$REC_DIR/monitor" "$FAX_DIR"
-    # 让面板（agentsip-pbx 用户）能读这些目录：组写权限不需要，读+进入即可
-    chgrp -R asterisk "$REC_DIR" "$FAX_DIR" 2>/dev/null || true
-    chmod -R g+rX "$REC_DIR" "$FAX_DIR" 2>/dev/null || true
+    #
+    # 传真目录要被**两个不同用户**写：
+    #   asterisk      —— res_fax_spandsp 收传真时直接创建 TIFF，
+    #                    写不进去就是 "Cannot open target TIFF file"，
+    #                    对端传真机只看到 COMM.ERROR。
+    #   agentsip-pbx  —— 邮件转传真时先用 ImageMagick 生成 TIFF。
+    #
+    # 所以目录归 agentsip-pbx 组、给组写权限，并把 asterisk 拉进这个组。
+    # 只设成 asterisk:asterisk 750 的话邮件转传真会 Permission denied；
+    # 只设成 agentsip-pbx:agentsip-pbx 755 的话收传真会 COMM.ERROR。
+    install -d -m 750 -o asterisk -g asterisk "$REC_DIR" "$REC_DIR/monitor"
+    install -d -m 775 -o asterisk -g agentsip-pbx "$FAX_DIR"
+    # 让面板（agentsip-pbx 用户）能读录音目录：读+进入即可，不需要写
+    chgrp -R asterisk "$REC_DIR" 2>/dev/null || true
+    chmod -R g+rX "$REC_DIR" 2>/dev/null || true
+
+    # asterisk 必须属于 agentsip-pbx 组才能写传真目录
+    if ! id -nG asterisk 2>/dev/null | tr ' ' '\n' | grep -qx agentsip-pbx; then
+        usermod -aG agentsip-pbx asterisk 2>/dev/null \
+            && log "已把 asterisk 加入 agentsip-pbx 组（传真目录共用）" \
+            || warn "把 asterisk 加入 agentsip-pbx 组失败，收传真可能报 COMM.ERROR"
+    fi
+
     log "录音目录：$REC_DIR（上限 ${REC_LIMIT_GB:-5}G，滚动覆盖）"
 
     # 把 Asterisk 的 monitor / fax 目录绑到存储目录（重启后由 fstab 兜底）
+    # 注意：fax 的权限在 bind 之后要再设一次，因为 bind 挂载的是源目录的属性，
+    # 而前面 install -d 设的权限落在 $FAX_DIR 上，两者实际是同一份数据，
+    # 这里显式补一次以免顺序变化导致权限被覆盖。
     for pair in "/var/spool/asterisk/monitor:$REC_DIR/monitor" "/var/spool/asterisk/fax:$FAX_DIR"; do
         src=${pair%%:*}; dst=${pair##*:}
         install -d -m 750 -o asterisk -g asterisk "$src" "$dst"
@@ -355,6 +389,9 @@ DROPIN
             printf '%s  %s  none  bind,nofail  0  0\n' "$dst" "$src" >> /etc/fstab
         fi
     done
+    # bind 之后重新落实传真目录权限（源目录即目标目录，设一次两边都生效）
+    chgrp agentsip-pbx "$FAX_DIR" 2>/dev/null || true
+    chmod 775 "$FAX_DIR" 2>/dev/null || true
 
     # 滚动清理：每 5 分钟检查一次，超上限删最旧的
     install -m 755 "$SRC/agentsip-pbx-rec-cleanup.sh" /usr/local/sbin/agentsip-pbx-rec-cleanup.sh

@@ -110,6 +110,43 @@ func TestParseMessageSkipsNonImageAttachment(t *testing.T) {
 	}
 }
 
+// PDF 不被当作传真页收进来，但要记到 Rejected 里让调用方能提示用户。
+//
+// 背景：Ubuntu 22.04 起 ImageMagick 默认策略禁用 PDF 解码，
+// 收进来也转不成 TIFF，只会变成一条看不懂的 convert 报错。
+func TestParseMessageRejectsPDF(t *testing.T) {
+	pdf := base64.StdEncoding.EncodeToString([]byte("%PDF-1.4\nfake pdf body\n"))
+	raw := strings.Join([]string{
+		"From: sender@example.com",
+		"Subject: [FAX]",
+		"Content-Type: multipart/mixed; boundary=B",
+		"",
+		"--B",
+		"Content-Type: text/plain",
+		"",
+		"[2002]",
+		"--B",
+		"Content-Type: application/pdf; name=\"scan.pdf\"",
+		`Content-Disposition: attachment; filename="scan.pdf"`,
+		"Content-Transfer-Encoding: base64",
+		"",
+		pdf,
+		"--B--",
+		"",
+	}, "\r\n")
+
+	m, err := ParseMessage(3, []byte(raw), 10)
+	if err != nil {
+		t.Fatalf("ParseMessage: %v", err)
+	}
+	if len(m.Attachments) != 0 {
+		t.Errorf("PDF 不应被当作传真页收进来: %+v", m.Attachments)
+	}
+	if len(m.Rejected) != 1 || m.Rejected[0] != "scan.pdf" {
+		t.Errorf("Rejected = %v, want [scan.pdf]", m.Rejected)
+	}
+}
+
 // 超过体积上限的附件直接丢弃，避免把内存吃穿。
 func TestParseMessageDropsOversizeAttachment(t *testing.T) {
 	big := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("x"), 2048))

@@ -52,7 +52,8 @@ EOF
 
 cat > "$LOGROTATE" <<EOF
 # Agent-SIP PBX：Asterisk 日志按大小轮转（由面板生成）
-/var/log/asterisk/messages.log
+# 文件名注意：logger.conf 的输出目标是 messages，实际文件没有 .log 后缀。
+/var/log/asterisk/messages
 /var/log/asterisk/full
 /var/log/asterisk/debug
 /var/log/asterisk/queue_log

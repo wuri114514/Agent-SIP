@@ -50,9 +50,58 @@ if [ "$PURGE" -eq 1 ]; then
         rm -f /etc/logrotate.d/asterisk
     fi
 
+    # ---------- 先拆 bind 挂载，再删源目录 ----------
+    #
+    # install.sh 把 /var/spool/asterisk/monitor 和 /var/spool/asterisk/fax
+    # 绑到 $LIB 下面的目录，并在 fstab 里留了记录。如果直接 rm -rf $LIB，
+    # 挂载还指着已经被删掉的 inode，重装后就变成 "//deleted"：
+    #   findmnt 会看到 /dev/vda1[/var/lib/agentsip-pbx/fax//deleted]
+    #   往里写文件报 "No such file or directory"（连 root 都写不进去）
+    # 表现就是重装后邮件转传真和传真接收全部静默失败。
+    #
+    # 所以这里必须先把挂载拆掉、把 fstab 里的记录清掉，再删目录。
+    for src in /var/spool/asterisk/monitor /var/spool/asterisk/fax; do
+        if mountpoint -q "$src" 2>/dev/null; then
+            umount "$src" 2>/dev/null && log "已解除绑定挂载 $src" \
+                || warn "无法解除 $src 的绑定挂载，重装前请手动 umount"
+        fi
+        # fstab 里指向 $LIB 的记录一并清掉，否则重装时 mount -a 会再挂到旧路径。
+        # 匹配规则：行首是 $LIB（后面跟空格或行尾），且同一行出现了 $src。
+        # 用 awk 比 sed 好写，也不怕路径里的斜杠。
+        if [ -f /etc/fstab ] && awk -v lib="$LIB" -v src="$src" '
+                $1 == lib || index($1, lib "/") == 1 { for (i = 2; i <= NF; i++) if ($i == src) found = 1 }
+                END { exit found ? 0 : 1 }
+            ' /etc/fstab; then
+            cp -a /etc/fstab "/etc/fstab.bak.$(date +%Y%m%d-%H%M%S)"
+            awk -v lib="$LIB" -v src="$src" '
+                {
+                    drop = 0
+                    if ($1 == lib || index($1, lib "/") == 1) {
+                        for (i = 2; i <= NF; i++) if ($i == src) drop = 1
+                    }
+                    if (!drop) print
+                }
+            ' /etc/fstab > /etc/fstab.new && mv /etc/fstab.new /etc/fstab
+            log "已从 /etc/fstab 移除 $src 的绑定记录"
+        fi
+    done
+    systemctl daemon-reload 2>/dev/null || true
+
     rm -rf "$ETC" "$APP" "$LIB"
-    id agentsip-pbx >/dev/null 2>&1 && userdel agentsip-pbx 2>/dev/null || true
-    log "已删除 $ETC、$APP、$LIB 与 agentsip-pbx 用户"
+    # 删用户之后把同名组也删掉。
+    # 只删用户不删组的话，下次 install.sh 的 useradd 会报
+    # "group agentsip-pbx exists"，配合 set -e 让安装直接中止。
+    if id agentsip-pbx >/dev/null 2>&1; then
+        userdel agentsip-pbx 2>/dev/null || true
+    fi
+    if getent group agentsip-pbx >/dev/null 2>&1; then
+        # 组里可能还挂着别的账号（比如手工加进去的 asterisk），先把它们摘出来
+        for u in $(getent group agentsip-pbx | awk -F: '{print $4}' | tr ',' ' '); do
+            [ -n "$u" ] && gpasswd -d "$u" agentsip-pbx >/dev/null 2>&1 || true
+        done
+        groupdel agentsip-pbx 2>/dev/null || true
+    fi
+    log "已删除 $ETC、$APP、$LIB 与 agentsip-pbx 用户和组"
 else
     log "配置与二进制已保留：$ETC、$APP（加 --purge 可一并删除）"
 fi

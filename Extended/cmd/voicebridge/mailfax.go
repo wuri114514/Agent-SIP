@@ -162,6 +162,15 @@ func (w *mailFaxWatcher) poll(ctx context.Context) {
 			continue
 		}
 		if len(m.Attachments) == 0 {
+			if len(m.Rejected) > 0 {
+				// 收到 PDF 之类的不可处理附件：说清楚原因，别让人以为是丢信了。
+				log.Printf("[mailfax] 跳过：附件格式不支持 %v（uid=%d 主题 %q）",
+					m.Rejected, m.UID, m.Subject)
+				handled = append(handled, m.UID)
+				skipped = append(skipped, fmt.Sprintf(
+					"PDF 不能直接发传真（%v），请附 JPG/PNG 图片", m.Rejected))
+				continue
+			}
 			log.Printf("[mailfax] 跳过：没有图片附件（uid=%d 主题 %q）", m.UID, m.Subject)
 			handled = append(handled, m.UID)
 			skipped = append(skipped, "没有图片附件")

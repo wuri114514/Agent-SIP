@@ -34,7 +34,7 @@ import (
 	"sipvoice/internal/worker"
 )
 
-var version = "2.2.12"
+var version = "2.2.14"
 
 func main() {
 	var (

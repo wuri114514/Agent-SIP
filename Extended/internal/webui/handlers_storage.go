@@ -69,7 +69,9 @@ func (s *Server) handleStorage(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		files, bytes := dirStats(st.RecordingDir)
-		stat := storageStats{Dir: st.RecordingDir, Files: files, Bytes: bytes, LogPath: "/var/log/asterisk/messages.log"}
+		// 文件名没有 .log 后缀：logger.conf 的输出目标是 messages，
+		// 落地就是这个文件。写错面板上的「日志占用」会一直显示 0 B。
+		stat := storageStats{Dir: st.RecordingDir, Files: files, Bytes: bytes, LogPath: "/var/log/asterisk/messages"}
 		if fi, err := os.Stat(stat.LogPath); err == nil {
 			stat.LogBytes = fi.Size()
 		}

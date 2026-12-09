@@ -23,13 +23,25 @@ type Incoming struct {
 	Body        string   `json:"body"` // 纯文本正文（没有 text/plain 时用 HTML 转出来）
 	Attachments []Attach `json:"attachments"`
 
+	// Rejected 记录「看起来像传真页但故意不收」的附件，目前只有 PDF。
+	// 调用方用它给用户一句明确的拒绝理由，而不是含糊的「没有图片附件」。
+	Rejected []string `json:"rejected,omitempty"`
+
 	htmlBody string // 暂存 text/html，等所有分段走完再看要不要兜底
 }
 
-// 能当传真页面处理的附件类型。PDF 也收，ImageMagick 会逐页栅格化。
+// 能当传真页面处理的附件类型。
+//
+// 只收位图，不收 PDF。原因：Ubuntu 22.04 起 ImageMagick 的默认安全策略
+// 禁用了 PDF 解码（<policy domain="coder" rights="none" pattern="PDF"/>），
+// 调用 convert 解 PDF 会直接报 "attempt to perform an operation not allowed
+// by the security policy 'PDF'"。放开这条策略等于把 Ghostscript 的解析器
+// 暴露给任意邮件附件，风险不值当。
+//
+// 发传真请直接附 JPG / PNG；要发 PDF 就先自己转成图片。
 var faxPageExts = map[string]bool{
 	".jpg": true, ".jpeg": true, ".png": true, ".gif": true,
-	".bmp": true, ".tif": true, ".tiff": true, ".webp": true, ".pdf": true,
+	".bmp": true, ".tif": true, ".tiff": true, ".webp": true,
 }
 
 // ParseMessage 解析一封 RFC822 原文：主题、发件人、正文、图片/PDF 附件。
@@ -99,7 +111,7 @@ func walkPart(h textproto.MIMEHeader, r io.Reader, in *Incoming, depth int, maxB
 	filename = decodeHeader(headerDecoder(), filename)
 	isAttachment := strings.EqualFold(disp, "attachment") || filename != ""
 
-	// 图片 / PDF：不管是内嵌还是附件，都当传真页面收集。
+	// 图片：不管是内嵌还是附件，都当传真页面收集。
 	//
 	// 有些客户端（Foxmail / Outlook）把内嵌图片标成 application/octet-stream，
 	// 文件名直接用 Content-ID（没有任何扩展名），单纯按 MIME 和扩展名判定会漏掉。
@@ -126,6 +138,14 @@ func walkPart(h textproto.MIMEHeader, r io.Reader, in *Incoming, depth int, maxB
 				in.Attachments = append(in.Attachments, Attach{Name: filename, Data: data, MIME: mediaType})
 				return nil
 			}
+			// PDF 故意不收（原因见 faxPageExts 注释），记下来给调用方提示用户。
+			if isPDF(mediaType, filename, data) {
+				name := filename
+				if name == "" {
+					name = "未命名.pdf"
+				}
+				in.Rejected = append(in.Rejected, name)
+			}
 		}
 	}
 
@@ -151,7 +171,19 @@ func isFaxPage(mediaType, filename string) bool {
 	if faxPageExts[strings.ToLower(filepath.Ext(filename))] {
 		return true
 	}
-	return strings.HasPrefix(mediaType, "image/") || mediaType == "application/pdf"
+	return strings.HasPrefix(mediaType, "image/")
+}
+
+// isPDF 判断一个分段是不是 PDF（按 MIME、扩展名或文件头任一能认出来）。
+// 只用于给用户提示「PDF 不能当传真页」，不参与是否收集的判定。
+func isPDF(mediaType, filename string, data []byte) bool {
+	if mediaType == "application/pdf" {
+		return true
+	}
+	if strings.EqualFold(filepath.Ext(filename), ".pdf") {
+		return true
+	}
+	return len(data) >= 5 && bytes.HasPrefix(data, []byte("%PDF-"))
 }
 
 // isInlineCID 判断分段是否是内嵌资源（带 Content-ID 或 inline 处置）。
@@ -164,10 +196,12 @@ func isInlineCID(h textproto.MIMEHeader) bool {
 	return cid != "" && strings.Contains(cid, "@")
 }
 
-// sniffMediaType 按文件头识别常见图像与 PDF；识别不出返回空字符串。
+// sniffMediaType 按文件头识别常见图像；识别不出返回空字符串。
 //
 // 需要它的原因是内嵌图片常常被标成 application/octet-stream 且没有扩展名，
 // 只看 MIME 与文件名会把真正的传真页误判成普通附件丢掉。
+//
+// 故意不识别 PDF：见 faxPageExts 的注释。
 func sniffMediaType(b []byte) string {
 	switch {
 	case len(b) >= 8 && bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
@@ -182,8 +216,6 @@ func sniffMediaType(b []byte) string {
 		return "image/tiff"
 	case len(b) >= 12 && bytes.HasPrefix(b, []byte("RIFF")) && string(b[8:12]) == "WEBP":
 		return "image/webp"
-	case len(b) >= 5 && bytes.HasPrefix(b, []byte("%PDF-")):
-		return "application/pdf"
 	}
 	return ""
 }

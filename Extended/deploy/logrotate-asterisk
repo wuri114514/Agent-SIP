@@ -1,6 +1,12 @@
-# SIPVoice：Asterisk 日志按大小轮转，避免 messages.log 无限增长
+# Agent-SIP PBX：Asterisk 日志按大小轮转，避免 messages 无限增长
+#
+# 注意文件名：logger.conf 里的输出目标是 "messages"，实际落地文件就是
+# /var/log/asterisk/messages —— 没有 .log 后缀。
+# 早期版本这里误写成 messages.log，logrotate 找不到文件就静默跳过，
+# 于是日志一路涨到几个 GB 把磁盘吃掉。
+#
 # 默认每天检查一次，单个文件超过 50M 就切，最多保留 5 份（压缩后约几十 MB）
-/var/log/asterisk/messages.log
+/var/log/asterisk/messages
 /var/log/asterisk/full
 /var/log/asterisk/debug
 /var/log/asterisk/queue_log
